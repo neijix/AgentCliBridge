@@ -124,6 +124,9 @@ public sealed class ScoutPolicy
     /// <summary>Only Claude Code is held to the scout.</summary>
     public static bool IsEnforced(string flavor) => flavor == "claude";
 
+    /// <summary>The url a plain scout fetch command (<c>d3skwebscout fetch [--offset N] &lt;url&gt;</c>) reads; "" when it is not one. For a host that shows the pages a turn read.</summary>
+    public static string FetchUrl(string command) => ScoutCalls.FetchUrl(command);
+
     /// <summary>The installed checkout, looked up once.</summary>
     public string? Checkout()
     {

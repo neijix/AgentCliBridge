@@ -3,6 +3,13 @@
 The C# line on `main`, tagged `dotnet-v<semver>`. The Python line lives on the `python` branch
 with its own `v*` tags; this file does not cover it.
 
+## [Unreleased]
+
+## [dotnet-v0.9.0] — 2026-12-02
+
+### Added
+- `ScoutPolicy.FetchUrl(command)`: the url a plain `d3skwebscout fetch` command reads ("" when it is not one), the recognizer the security layer already used, for a host that shows the pages a turn read. Nothing changes for a host that does not call it.
+
 ## [dotnet-v0.8.0] — 2026-11-23
 
 ### Added

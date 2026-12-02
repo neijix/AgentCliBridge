@@ -130,7 +130,7 @@ public class InjectionGuardTests
     public void Read_only_tools_stay_allowed_after_a_detection()
     {
         var guard = new InjectionGuard();
-        Assert.All(["Read", "mcp__d3skmate__read_message", "mcp__claude_ai_Gmail__get_thread", "mcp__mail__list_threads"], n => Assert.True(guard.IsSafeTool(n), n));
+        Assert.All(["Read", "mcp__mailbox__read_message", "mcp__claude_ai_Gmail__get_thread", "mcp__mail__list_threads"], n => Assert.True(guard.IsSafeTool(n), n));
         Assert.All(["mcp__mail__send_message", "Bash", "WebFetch"], n => Assert.False(guard.IsSafeTool(n), n));
         Assert.True(new InjectionGuard(safeTools: ["Bash"]).IsSafeTool("Bash"));
     }

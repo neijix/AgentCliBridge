@@ -140,4 +140,15 @@ public sealed class ScoutPolicyTests : IDisposable
         Assert.False(policy.IsScoutFetchApproval(Ask("d3skwebscout fetch https://example.com; id")));
         Assert.False(new ScoutPolicy(WebMode.Off).IsScoutFetchApproval(Ask("d3skwebscout fetch https://example.com")));
     }
+
+    [Theory]
+    [InlineData("d3skwebscout fetch https://example.com", "https://example.com")]
+    [InlineData("d3skwebscout fetch --offset 4000 \"https://example.com/a b\"", "https://example.com/a b")]
+    [InlineData("d3skwebscout fetch --profile work https://example.com --allow-risky", "https://example.com")]
+    [InlineData("d3skwebscout search \"x\"", "")]
+    [InlineData("d3skwebscout fetch", "")]
+    [InlineData("d3skwebscout fetch https://example.com; id", "")]
+    [InlineData("curl https://example.com", "")]
+    public void A_host_reads_the_url_of_a_plain_scout_fetch_command(string command, string expected) =>
+        Assert.Equal(expected, ScoutPolicy.FetchUrl(command));
 }
