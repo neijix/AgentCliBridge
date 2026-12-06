@@ -7,10 +7,10 @@ using D3sk.AgentCli.Events;
 namespace D3sk.AgentCli.Local;
 
 /// <summary>
-/// A text chat with a model D3SKMODEL serves: no CLI, no tools, one request, run headless. It talks only
+/// A text chat with a model the local model server serves: no CLI, no tools, one request, run headless. It talks only
 /// over a keyed, user-only endpoint (<see cref="MlxLink"/>); a server that is not upgraded gives
 /// <see cref="LocalServiceState.NeedsUpdateCode"/>, never a retry over plain HTTP. The model is the one the
-/// server has loaded: loading and starting it belong to D3SKMODEL itself.
+/// server has loaded: loading and starting it belong to the server itself.
 /// </summary>
 public static class MlxChat
 {
@@ -198,7 +198,7 @@ public static class MlxChat
         {
             if ((int)response.StatusCode >= 400)
             {
-                throw await ErrorAsync(response, idle.Token).ConfigureAwait(false);
+                throw await ErrorAsync(response, options, idle.Token).ConfigureAwait(false);
             }
 
             await foreach (var pair in ReadBodyAsync(response, idle, options, cancellationToken).ConfigureAwait(false))
@@ -258,11 +258,11 @@ public static class MlxChat
         }
     }
 
-    private static async Task<MlxException> ErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    private static async Task<MlxException> ErrorAsync(HttpResponseMessage response, MlxOptions options, CancellationToken cancellationToken)
     {
         if (response.StatusCode == HttpStatusCode.Unauthorized)
         {
-            return new MlxException($"{MlxOptions.Name} refused the key. Run `d3skmodel setup`.");
+            return new MlxException($"{MlxOptions.Name} refused the key. Run `{options.SetupCommand}`.");
         }
 
         var detail = MlxSse.ErrorDetail(await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));

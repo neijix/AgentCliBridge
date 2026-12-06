@@ -6,7 +6,7 @@ using System.Runtime.Versioning;
 namespace D3sk.AgentCli.Local;
 
 /// <summary>
-/// A checked way to call D3SKMODEL: a keyed endpoint over a user-only socket or TLS. It is built only
+/// A checked way to call the local model server: a keyed endpoint over a user-only socket or TLS. It is built only
 /// after the key exists and an unkeyed probe was refused (401), so the key never goes to a server that
 /// does not check one, and nothing is ever sent over plain HTTP to a TCP port.
 /// </summary>
@@ -34,7 +34,7 @@ public sealed class MlxLink : IDisposable
         var key = options.KeySource();
         if (string.IsNullOrWhiteSpace(key))
         {
-            return Blocked(LocalServiceState.NoKey(MlxOptions.Name, $"No key for {MlxOptions.Name} in the keychain ({MlxOptions.KeychainEntry}). Run `d3skmodel setup`."));
+            return Blocked(LocalServiceState.NoKey(MlxOptions.Name, $"No key for {MlxOptions.Name} in the keychain ({options.KeychainEntry}). Run `{options.SetupCommand}`."));
         }
 
         var client = BuildClient(options, out var refused);
@@ -161,7 +161,7 @@ public sealed class MlxLink : IDisposable
         }
         catch (Exception e) when (e is SocketException or OperationCanceledException && !cancellationToken.IsCancellationRequested)
         {
-            return LocalServiceState.NotRunning(MlxOptions.Name, $"{MlxOptions.Name} is not running on this computer. Start D3SKMODEL and try again.");
+            return LocalServiceState.NotRunning(MlxOptions.Name, $"{MlxOptions.Name} is not running on this computer. Start {options.ServerName} and try again.");
         }
     }
 

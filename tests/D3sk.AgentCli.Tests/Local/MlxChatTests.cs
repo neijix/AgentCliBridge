@@ -24,7 +24,10 @@ public class MlxChatTests
     private static MlxOptions Options(FakeMlxServer server, string? key = Key) => new()
     {
         KeySource = () => key,
+        KeychainEntry = "example/example-model",
         SocketPath = server.SocketPath,
+        ServerName = "Example Model",
+        SetupCommand = "example-model setup",
         LegacyPortToProbe = 1,
         ReplyRules = ["Say done."],
         ProbeTimeout = TimeSpan.FromSeconds(5),

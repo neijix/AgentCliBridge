@@ -12,7 +12,7 @@ internal sealed record SeenRequest(string Method, string Path, string? Authoriza
 /// <summary>What the fake server answers: a status and a body, optionally stalling after the body so a test can cancel.</summary>
 internal sealed record FakeReply(int Status, string Body, string ContentType = "application/json", bool StallAfterBody = false, TimeSpan? HeadDelay = null);
 
-/// <summary>A tiny HTTP/1.1 server on a Unix socket in a private (0700) folder, standing in for D3SKMODEL's keyed endpoint.</summary>
+/// <summary>A tiny HTTP/1.1 server on a Unix socket in a private (0700) folder, standing in for the local model server's keyed endpoint.</summary>
 [UnsupportedOSPlatform("windows")]
 internal sealed class FakeMlxServer : IDisposable
 {

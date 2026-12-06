@@ -14,7 +14,10 @@ public class MlxSecurityTests
     private static MlxOptions Options(string socket, Uri? https = null, int legacyPort = 1, string? key = Key) => new()
     {
         KeySource = () => key,
+        KeychainEntry = "example/example-model",
         SocketPath = socket,
+        ServerName = "Example Model",
+        SetupCommand = "example-model setup",
         HttpsBase = https,
         LegacyPortToProbe = legacyPort,
         ProbeTimeout = TimeSpan.FromSeconds(5),
@@ -106,7 +109,9 @@ public class MlxSecurityTests
 
         var events = await RunAsync(Options(server.SocketPath, key: null));
         Assert.Equal(LocalServiceState.NoKeyCode, Assert.IsType<StreamError>(events[0]).Code);
-        Assert.Contains("d3sk/d3skmodel", ((StreamError)events[0]).Message);
+        var message = ((StreamError)events[0]).Message;
+        Assert.Contains("example/example-model", message);
+        Assert.Contains("`example-model setup`", message);
         Assert.Empty(server.Requests);
 
         using var blank = await MlxLink.ConnectAsync(Options(server.SocketPath, key: "  "), TestContext.Current.CancellationToken);
@@ -125,10 +130,49 @@ public class MlxSecurityTests
         Assert.Null(first.Authorization);
     }
 
+
     [Fact]
-    public void The_keychain_entry_is_the_one_d3skmodel_setup_creates()
+    public async Task The_no_key_message_carries_the_hosts_keychain_entry_and_setup_command()
     {
-        Assert.Equal("d3sk/d3skmodel", MlxOptions.KeychainEntry);
-        Assert.Equal("d3skmodel", MlxOptions.KeychainAccount);
+        using var link = await MlxLink.ConnectAsync(Options("/nonexistent/api.sock", key: null), TestContext.Current.CancellationToken);
+
+        Assert.Equal(LocalServiceStatus.NoKey, link.State.Status);
+        Assert.Contains("(example/example-model)", link.State.Detail);
+        Assert.Contains("`example-model setup`", link.State.Detail);
+    }
+
+    [Fact]
+    public async Task A_refused_key_message_carries_the_hosts_server_name_and_setup_command()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix socket transport");
+        using var server = new FakeMlxServer(_ => new FakeReply(401, "{}"));
+
+        var events = await RunAsync(Options(server.SocketPath));
+
+        var error = Assert.IsType<StreamError>(events.First(e => e is StreamError));
+        Assert.Contains("refused the key", error.Message);
+        Assert.Contains("`example-model setup`", error.Message);
+    }
+
+    [Fact]
+    public async Task The_not_running_message_carries_the_hosts_server_name()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix socket transport");
+        var missing = Path.Combine(Path.GetTempPath(), "mlx-no-such-folder", "api.sock");
+
+        using var link = await MlxLink.ConnectAsync(Options(missing, legacyPort: 1), TestContext.Current.CancellationToken);
+
+        Assert.Equal(LocalServiceStatus.NotRunning, link.State.Status);
+        Assert.Contains("Start Example Model and try again", link.State.Detail);
+    }
+
+    [Fact]
+    public void The_four_host_values_are_required_members()
+    {
+        foreach (var name in new[] { nameof(MlxOptions.KeychainEntry), nameof(MlxOptions.SocketPath), nameof(MlxOptions.ServerName), nameof(MlxOptions.SetupCommand) })
+        {
+            var property = typeof(MlxOptions).GetProperty(name)!;
+            Assert.True(property.IsDefined(typeof(System.Runtime.CompilerServices.RequiredMemberAttribute), false), name);
+        }
     }
 }

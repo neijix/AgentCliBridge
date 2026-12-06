@@ -4,7 +4,7 @@ using D3sk.AgentCli.Output.Common;
 
 namespace D3sk.AgentCli.Local;
 
-/// <summary>Reads the OpenAI-compatible stream D3SKMODEL answers a chat with.</summary>
+/// <summary>Reads the OpenAI-compatible stream the local model server answers a chat with.</summary>
 internal static class MlxSse
 {
     private const string Failed = "The local model failed.";

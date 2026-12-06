@@ -1,25 +1,28 @@
 namespace D3sk.AgentCli.Local;
 
-/// <summary>Where D3SKMODEL is and how to reach it. The key is read from the OS keychain by the host; this library never stores or logs it.</summary>
+/// <summary>Where the local model server is and how to reach it. The key is read from the OS keychain by the host; this library never stores or logs it. The host names the server: this library holds no tool name.</summary>
 public sealed record MlxOptions
 {
-    /// <summary>The keychain entry D3SKMODEL's setup creates (service name).</summary>
-    public const string KeychainEntry = "d3sk/d3skmodel";
-
-    /// <summary>The keychain account of <see cref="KeychainEntry"/>.</summary>
-    public const string KeychainAccount = "d3skmodel";
-
     /// <summary>The display name used in every message and state.</summary>
     public const string Name = "MLX";
 
-    /// <summary>D3SKMODEL's old plain OpenAI port. It is only probed for a listener (a TCP connect, no bytes), never spoken to.</summary>
+    /// <summary>The local model server's old plain OpenAI port. It is only probed for a listener (a TCP connect, no bytes), never spoken to.</summary>
     public const int LegacyPort = 8899;
 
     /// <summary>Returns the bearer key from the keychain (entry <see cref="KeychainEntry"/>), or null when there is none.</summary>
     public required Func<string?> KeySource { get; init; }
 
-    /// <summary>D3SKMODEL's user-only Unix socket; default <c>~/.d3skmodel/api.sock</c>. Ignored when <see cref="HttpsBase"/> is set.</summary>
-    public string SocketPath { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".d3skmodel", "api.sock");
+    /// <summary>The server's user-only Unix socket. Ignored when <see cref="HttpsBase"/> is set.</summary>
+    public required string SocketPath { get; init; }
+
+    /// <summary>The keychain entry (service name) the server's setup creates; named in the no-key message.</summary>
+    public required string KeychainEntry { get; init; }
+
+    /// <summary>The server's display name, used in the not-running message.</summary>
+    public required string ServerName { get; init; }
+
+    /// <summary>The command that sets the server and its key up, named in the no-key and refused-key messages (without backticks).</summary>
+    public required string SetupCommand { get; init; }
 
     /// <summary>A TLS endpoint instead of the socket. Anything but <c>https</c> is refused.</summary>
     public Uri? HttpsBase { get; init; }
