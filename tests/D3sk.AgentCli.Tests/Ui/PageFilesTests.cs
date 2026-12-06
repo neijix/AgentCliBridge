@@ -2,7 +2,9 @@ namespace D3sk.AgentCli.Tests.Ui;
 
 /// <summary>
 /// The package ships the 19 page files the consuming hub serves at /acb. Each is byte-identical
-/// to the file at AgentCliBridge rev a379df29 (branch python-d3skhand, agent_cli_bridge/ui/).
+/// to the file at AgentCliBridge rev a379df29 (branch python-d3skhand, agent_cli_bridge/ui/), except
+/// composer.js and composer_menu.js, which differ from it only by one wording: "the web scout"
+/// where the original named the tool.
 /// </summary>
 public class PageFilesTests
 {
@@ -10,8 +12,8 @@ public class PageFilesTests
     [
         ("chatbox.css", "e416822d353ae093ae841926bc3c6a57a47980d678458605d2f0a433c38f4935"),
         ("components.js", "082a58dbd2ae7133fb6fbaeb91dba5c981872bccbd1f9ca4a15aa06eb6e0f132"),
-        ("composer.js", "eda80c2d4465889bd2e28ec7825baf34f000c9799bcd247e902a9f96bdf6f3cd"),
-        ("composer_menu.js", "c62c8a3484c140653a5905aa014f94e1bf6e6473834a5d0ef6122b43938b42bf"),
+        ("composer.js", "16f60ef6fcd305493db2059f8559b8de40ede2c64505d3e845f0d9b1ef75f0ad"),
+        ("composer_menu.js", "35c28acc31cee9ef3c9faecf00bf9cac08b20b818f1f8b22a5df2369d44726f3"),
         ("icons.js", "4122b8c538707fad5ec86e2798478160de9bff48c40ff3f77f61d2ff00c72183"),
         ("model_agents.js", "047b3f76c2d2ae333a555c17002efc25ec0a8f1ff3916bb5fc8cd04610ecadab"),
         ("model_catalog.js", "c4a6a9b55ec4ccc77c2bc6fbdd475b11ac0dbe49c76ec706e3234d40047d1e52"),

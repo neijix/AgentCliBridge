@@ -151,7 +151,7 @@ function composerDefaults(env, win) {
     valueFor: undefined, pickerEmptyText: null, pickerTitle: "Subscription · model",
     permissions: env.permissions.modes, maxPermission: null, permission: env.permissions.defaultMode, permissionTitle: "",
     effort: "auto", ultracode: false,
-    web: null, webNote: "Claude requests only. Pages are always read through D3SKWEBSCOUT, in your own Chrome.",
+    web: null, webNote: "Claude requests only. Pages are always read through the web scout, in your own Chrome.",
     webScope: " (Claude only)", webLockedNote: "Fixed for this chat — start a new one to change it.",
     autoCommit: null,
     context: null, contextActionLabel: "New chat in this project",

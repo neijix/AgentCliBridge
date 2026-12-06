@@ -11,7 +11,7 @@ const SLASH_SOURCE_LABELS = { project: "Project", user: "User", skill: "Skill", 
 const WEB_MODES = ["off", "scout", "combined"];
 const WEB_MODE_TITLES = {
   off: "Web off — the agent does not search or read the web",
-  scout: "Scout — the agent searches and reads the web only through D3SKWEBSCOUT (your own Chrome)",
+  scout: "Scout — the agent searches and reads the web only through the web scout (your own Chrome)",
   combined: "Scout + built-in search — the agent's own web search too; pages are still read through the scout",
 };
 const WEB_ENGINES = [
