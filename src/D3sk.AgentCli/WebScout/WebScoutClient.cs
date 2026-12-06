@@ -14,16 +14,16 @@ namespace D3sk.AgentCli.WebScout;
 /// </summary>
 public sealed class WebScoutClient : IDisposable
 {
-    private const string Host = "d3skwebscout.local";
     private readonly ScoutEndpoint _endpoint;
     private readonly IScoutKeySource _keys;
     private readonly string _caller;
     private readonly HttpClient? _http;
     private volatile bool _verified;
 
-    /// <summary>Builds a client; <paramref name="handler"/> replaces the transport (tests, a custom TLS setup).</summary>
-    public WebScoutClient(ScoutEndpoint endpoint, IScoutKeySource keys, string caller = "agent-cli-bridge", HttpMessageHandler? handler = null)
+    /// <summary>Builds a client for the host's scout <paramref name="tool"/> (its command labels the request's <c>Host</c>); <paramref name="handler"/> replaces the transport (tests, a custom TLS setup).</summary>
+    public WebScoutClient(ScoutEndpoint endpoint, ScoutTool tool, IScoutKeySource keys, string caller = "agent-cli-bridge", HttpMessageHandler? handler = null)
     {
+        ArgumentNullException.ThrowIfNull(tool);
         _endpoint = endpoint;
         _keys = keys;
         _caller = caller;
@@ -33,7 +33,7 @@ public sealed class WebScoutClient : IDisposable
         }
         _http = new HttpClient(handler ?? NewHandler(endpoint), disposeHandler: true)
         {
-            BaseAddress = new Uri(endpoint.Transport == ScoutTransport.Https ? endpoint.Address : $"http://{Host}"),
+            BaseAddress = new Uri(endpoint.Transport == ScoutTransport.Https ? endpoint.Address : $"http://{tool.Command}.local"),
             Timeout = Timeout.InfiniteTimeSpan, // a fetch may wait for the owner at a CAPTCHA; the token bounds it
         };
     }

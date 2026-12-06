@@ -5,7 +5,7 @@ using System.Text;
 namespace D3sk.AgentCli.Tests.WebScout;
 
 /// <summary>One request a fake scout saw.</summary>
-public sealed record SeenRequest(string Method, string Path, string? Authorization, string Body);
+public sealed record SeenRequest(string Method, string Path, string? Authorization, string Body, string? Host = null);
 
 /// <summary>A tiny HTTP/1.1 server on a TCP port or a Unix socket; it records every request it gets.</summary>
 public sealed class FakeScoutServer : IDisposable
@@ -122,6 +122,7 @@ public sealed class FakeScoutServer : IDisposable
         var lines = head.ToString().Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
         var first = lines[0].Split(' ');
         string? auth = null;
+        string? host = null;
         var length = 0;
         foreach (var line in lines.Skip(1))
         {
@@ -131,6 +132,10 @@ public sealed class FakeScoutServer : IDisposable
             if (name.Equals("Authorization", StringComparison.OrdinalIgnoreCase))
             {
                 auth = value;
+            }
+            else if (name.Equals("Host", StringComparison.OrdinalIgnoreCase))
+            {
+                host = value;
             }
             else if (name.Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
             {
@@ -148,6 +153,6 @@ public sealed class FakeScoutServer : IDisposable
             }
             read += n;
         }
-        return new SeenRequest(first[0], first[1], auth, Encoding.UTF8.GetString(body));
+        return new SeenRequest(first[0], first[1], auth, Encoding.UTF8.GetString(body), host);
     }
 }

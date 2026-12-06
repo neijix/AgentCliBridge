@@ -28,6 +28,8 @@ public sealed class WebScoutClientTests : IDisposable
         Directory.Delete(_dir, recursive: true);
     }
 
+    private static readonly ScoutTool Tool = new("webscout-cli", "Example Scout", "webscout-mcp", "EXAMPLE-SCOUT", "webscout_cli", "EXAMPLE_SCOUT_DIR", "EXAMPLE_SCOUT_SOCKET", "example/webscout-cli");
+
     private sealed class Key(string? value) : IScoutKeySource
     {
         public int Reads { get; private set; }
@@ -60,7 +62,7 @@ public sealed class WebScoutClientTests : IDisposable
     {
         using var server = FakeScoutServer.Tcp(_ => (200, "{\"ok\":true}"));
         var key = new Key(TestKey);
-        using var client = new WebScoutClient(ScoutEndpoint.FromUri(new Uri($"http://127.0.0.1:{server.Port}")), key);
+        using var client = new WebScoutClient(ScoutEndpoint.FromUri(new Uri($"http://127.0.0.1:{server.Port}")), Tool, key);
 
         var ct = TestContext.Current.CancellationToken;
         foreach (var result in new[] { await client.StatusAsync(ct), await client.SearchAsync("q", "auto", 5, ct), await client.FetchAsync("https://a.b/", 0, false, ct) })
@@ -78,7 +80,7 @@ public sealed class WebScoutClientTests : IDisposable
     {
         SkipOnWindows();
         using var server = Serve(_ => (200, "{\"ok\":true}"));
-        using var client = new WebScoutClient(ScoutEndpoint.UserSocket(UserSocketPath()), new Key(TestKey));
+        using var client = new WebScoutClient(ScoutEndpoint.UserSocket(UserSocketPath()), Tool, new Key(TestKey));
 
         var result = await client.StatusAsync(TestContext.Current.CancellationToken);
 
@@ -92,7 +94,7 @@ public sealed class WebScoutClientTests : IDisposable
     {
         SkipOnWindows();
         using var server = Serve(Keyed);
-        using var client = new WebScoutClient(ScoutEndpoint.UserSocket(UserSocketPath()), new Key(TestKey), caller: "d3skhand");
+        using var client = new WebScoutClient(ScoutEndpoint.UserSocket(UserSocketPath()), Tool, new Key(TestKey), caller: "d3skhand");
         var ct = TestContext.Current.CancellationToken;
 
         var status = await client.StatusAsync(ct);
@@ -111,11 +113,23 @@ public sealed class WebScoutClientTests : IDisposable
     }
 
     [Fact]
+    public async Task The_request_host_label_is_built_from_the_tools_command()
+    {
+        SkipOnWindows();
+        using var server = Serve(Keyed);
+        using var client = new WebScoutClient(ScoutEndpoint.UserSocket(UserSocketPath()), Tool, new Key(TestKey));
+
+        await client.StatusAsync(TestContext.Current.CancellationToken);
+
+        Assert.All(server.Seen, r => Assert.Equal("webscout-cli.local", r.Host));
+    }
+
+    [Fact]
     public async Task A_missing_key_sends_no_key_and_is_typed()
     {
         SkipOnWindows();
         using var server = Serve(Keyed);
-        using var client = new WebScoutClient(ScoutEndpoint.UserSocket(UserSocketPath()), new Key(null));
+        using var client = new WebScoutClient(ScoutEndpoint.UserSocket(UserSocketPath()), Tool, new Key(null));
 
         Assert.IsType<ScoutKeyMissing>(await client.StatusAsync(TestContext.Current.CancellationToken));
         Assert.All(server.Seen, r => Assert.Null(r.Authorization));
@@ -127,7 +141,7 @@ public sealed class WebScoutClientTests : IDisposable
         SkipOnWindows();
         using var server = Serve(r =>
             r.Authorization is null ? (401, "{}") : r.Path == "/fetch" ? (503, "{\"kind\":\"captcha\"}") : (403, "{}"));
-        using var client = new WebScoutClient(ScoutEndpoint.UserSocket(UserSocketPath()), new Key("another-word"));
+        using var client = new WebScoutClient(ScoutEndpoint.UserSocket(UserSocketPath()), Tool, new Key("another-word"));
         var ct = TestContext.Current.CancellationToken;
 
         Assert.IsType<ScoutKeyRejected>(await client.StatusAsync(ct));
@@ -138,7 +152,7 @@ public sealed class WebScoutClientTests : IDisposable
     public async Task No_listener_is_down()
     {
         SkipOnWindows();
-        using var client = new WebScoutClient(ScoutEndpoint.UserSocket(UserSocketPath()), new Key(TestKey));
+        using var client = new WebScoutClient(ScoutEndpoint.UserSocket(UserSocketPath()), Tool, new Key(TestKey));
 
         Assert.IsType<ScoutDown>(await client.StatusAsync(TestContext.Current.CancellationToken));
     }
@@ -153,7 +167,7 @@ public sealed class WebScoutClientTests : IDisposable
         using var server = Serve(Keyed);
         File.SetUnixFileMode(UserSocketPath(), mode);
         var key = new Key(TestKey);
-        using var client = new WebScoutClient(ScoutEndpoint.UserSocket(UserSocketPath()), key);
+        using var client = new WebScoutClient(ScoutEndpoint.UserSocket(UserSocketPath()), Tool, key);
 
         Assert.IsType<ScoutRefused>(await client.StatusAsync(TestContext.Current.CancellationToken));
         Assert.Empty(server.Seen);
@@ -168,7 +182,7 @@ public sealed class WebScoutClientTests : IDisposable
         using var server = Serve(Keyed);
         File.SetUnixFileMode(UserSocketPath(), UnixFileMode.UserRead | UnixFileMode.UserWrite);
         File.SetUnixFileMode(_dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.OtherWrite);
-        using var client = new WebScoutClient(ScoutEndpoint.UserSocket(UserSocketPath()), new Key(TestKey));
+        using var client = new WebScoutClient(ScoutEndpoint.UserSocket(UserSocketPath()), Tool, new Key(TestKey));
 
         Assert.IsType<ScoutRefused>(await client.StatusAsync(TestContext.Current.CancellationToken));
         Assert.Empty(server.Seen);
@@ -188,7 +202,7 @@ public sealed class WebScoutClientTests : IDisposable
             }
             return new HttpResponseMessage(r.Headers.Authorization is null ? HttpStatusCode.Unauthorized : HttpStatusCode.OK) { Content = new StringContent("{}") };
         });
-        using var client = new WebScoutClient(ScoutEndpoint.FromUri(new Uri("https://scout.example:4821/")), new Key(TestKey), handler: handler);
+        using var client = new WebScoutClient(ScoutEndpoint.FromUri(new Uri("https://scout.example:4821/")), Tool, new Key(TestKey), handler: handler);
         var ct = TestContext.Current.CancellationToken;
 
         Assert.IsType<ScoutOk>(await client.StatusAsync(ct));

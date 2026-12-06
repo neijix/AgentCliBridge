@@ -1,11 +1,8 @@
 namespace D3sk.AgentCli.WebScout;
 
-/// <summary>Where the scout's key comes from. The caller reads it from the OS keychain; nothing here stores or logs it.</summary>
+/// <summary>Where the scout's key comes from. The caller reads it from the OS keychain, under <see cref="ScoutTool.KeychainEntry"/>; nothing here stores or logs it.</summary>
 public interface IScoutKeySource
 {
-    /// <summary>The keychain entry the scout's key is stored under.</summary>
-    public const string EntryName = "d3sk/webscout";
-
     /// <summary>The key, or null when there is none.</summary>
     public string? ReadKey();
 }
