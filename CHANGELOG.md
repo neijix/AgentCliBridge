@@ -5,10 +5,71 @@ with its own `v*` tags; this file does not cover it.
 
 ## [Unreleased]
 
+## [dotnet-v0.10.0] — 2026-12-06
+
+**Breaking for hosts.** The library no longer names any private tool: the host passes the names of its web
+scout and of its local model server. A host that passed nothing before must now pass them, or it has no scout.
+
+### Added
+- `ScoutTool` (public record): the host's web scout. Its constructor takes, in order, the shell `command`,
+  the `displayName` used in prompts and messages, the leftover `mcpServer` name, the `checkoutFolder` name, the Python
+  `module`, the `folderEnv` and `socketEnv` variable names and the `keychainEntry` that holds the scout's key.
+  It validates and throws `ArgumentException` otherwise: `command` is dot-separated labels of `[a-z0-9_-]` (at most
+  63 characters, it forms the `<command>.local` host label), `module` matches `^[a-z0-9][a-z0-9._-]*# Changelog
+
+The C# line on `main`, tagged `dotnet-v<semver>`. The Python line lives on the `python` branch
+with its own `v*` tags; this file does not cover it.
+
+, `mcpServer`
+  `^[a-z0-9][a-z0-9_-]*# Changelog
+
+The C# line on `main`, tagged `dotnet-v<semver>`. The Python line lives on the `python` branch
+with its own `v*` tags; this file does not cover it.
+
+, `checkoutFolder` `^[A-Za-z0-9][A-Za-z0-9._-]*# Changelog
+
+The C# line on `main`, tagged `dotnet-v<semver>`. The Python line lives on the `python` branch
+with its own `v*` tags; this file does not cover it.
+
+, the two variable names `^[A-Z][A-Z0-9_]*# Changelog
+
+The C# line on `main`, tagged `dotnet-v<semver>`. The Python line lives on the `python` branch
+with its own `v*` tags; this file does not cover it.
+
+;
+  `displayName` and `keychainEntry` are non-blank text with no control or format character and no quote, backtick or backslash.
+- `AgentTurnRequest.ScoutTool`: with no `WebScout`, it builds the default `ScoutPolicy`; a given `WebScout` arms with its own tool.
+- `ScoutPolicy.Tool`: the tool the policy was built with.
+- `MlxOptions.KeychainEntry`, `ServerName` and `SetupCommand`, required like `SocketPath`. The messages
+  name them (no-key: keychain entry and setup command; refused key: setup command; not running: server name).
+
+### Changed
+- `ScoutPolicy`'s constructor takes a `ScoutTool` (first parameter). Its shim, allow/ask/deny rules, Off-mode MCP
+  denials (`mcp__<server>__search|fetch`) and briefings come from the tool. The allow rules are added only when a
+  checkout is found (no checkout, no web), and the risky-fetch denials also match the host's command.
+- `ScoutPolicy.FetchUrl(command)` is an instance member (it reads the policy's tool); it was static.
+- `ScoutLocator.DefaultCandidates`, `FindCheckout` and `Locate` take the `ScoutTool` as first parameter.
+- `WebScoutClient`'s constructor takes the `ScoutTool` after the endpoint; the request's `Host` label is `<command>.local`.
+- `TurnRecorder.Observe` returns `bool` (true when it logged a withheld fetch) instead of `void`. `InjectionGuard`
+  and `SecurityLog` keep their public signatures; arming gives the guard and the recorder the armed policy's tool,
+  overriding any a host-given one had.
+- `MlxOptions.SocketPath` is required (no default socket path).
+- Without a tool (no `ScoutTool`, no `WebScout`, `NoWebScout` false) no scout is armed, but a Claude turn still
+  denies the native `WebSearch` and `WebFetch`; `NoWebScout = true` behaves as before. The name-independent checks
+  (the generic `webscout` word, `--allow-risky`, downloaders) stay on, and the host's scout command is recognized too.
+- The chat page, XML docs and messages say "the web scout" and "the local model server".
+
+### Removed
+- `IScoutKeySource.EntryName`: the keychain entry is the `ScoutTool`'s `KeychainEntry`.
+- `ScoutLocator.CheckoutName`, `Module` and `SocketEnv`: they come from the `ScoutTool`.
+- `ScoutPolicy.Command`: use `ScoutPolicy.Tool.Command`.
+- `MlxOptions.KeychainEntry` and `KeychainAccount` constants and the default socket path: the host gives them.
+
+
 ## [dotnet-v0.9.0] — 2026-12-02
 
 ### Added
-- `ScoutPolicy.FetchUrl(command)`: the url a plain `d3skwebscout fetch` command reads ("" when it is not one), the recognizer the security layer already used, for a host that shows the pages a turn read. Nothing changes for a host that does not call it.
+- `ScoutPolicy.FetchUrl(command)`: the url a plain web scout `fetch` command reads ("" when it is not one), the recognizer the security layer already used, for a host that shows the pages a turn read. Nothing changes for a host that does not call it.
 
 ## [dotnet-v0.8.0] — 2026-11-23
 
@@ -82,8 +143,8 @@ with its own `v*` tags; this file does not cover it.
 ## [dotnet-v0.3.0] — 2026-11-13
 
 ### Changed
-- The local model client names D3SKMODEL: keychain entry `d3sk/d3skmodel` (account `d3skmodel`),
-  socket `~/.d3skmodel/api.sock`, and messages that say `d3skmodel setup`.
+- The local model client names the local model server: a keychain entry, a user-only socket, and messages
+  that say its setup command (since 0.10.0 the host gives all of them, see `MlxOptions`).
 - Antigravity: the auto and don't-ask modes run `--mode auto` (accept-edits still asked before a
   terminal command, which print mode soft-denied).
 - The publish workflow also targets nuget.org, by Trusted Publishing (no stored key).
