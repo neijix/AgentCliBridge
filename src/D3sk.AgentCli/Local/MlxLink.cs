@@ -93,18 +93,20 @@ public sealed class MlxLink : IDisposable
             return null;
         }
 
-        if (!File.Exists(options.SocketPath))
+        var socketPath = options.SocketPath
+            ?? throw new InvalidOperationException($"{nameof(MlxOptions)}.{nameof(MlxOptions.SocketPath)} is required when no {nameof(MlxOptions.HttpsBase)} is set.");
+        if (!File.Exists(socketPath))
         {
             return null;
         }
 
-        if (UnsafeSocket(options.SocketPath) is { } why)
+        if (UnsafeSocket(socketPath) is { } why)
         {
             refused = LocalServiceState.NeedsUpdate(MlxOptions.Name, why);
             return null;
         }
 
-        var path = options.SocketPath;
+        var path = socketPath;
         var handler = new SocketsHttpHandler
         {
             UseProxy = false,

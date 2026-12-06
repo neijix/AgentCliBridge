@@ -71,7 +71,7 @@ public sealed partial record ScoutTool
     private static bool IsForbidden(char c) =>
         char.IsControl(c) || char.GetUnicodeCategory(c) is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;
 
-    private static string CheckText(string value, string name)
+    internal static string CheckText(string value, string name)
     {
         if (string.IsNullOrWhiteSpace(value) || value.Any(c => IsForbidden(c) || c is '"' or '\'' or '`' or (char)92))
         {

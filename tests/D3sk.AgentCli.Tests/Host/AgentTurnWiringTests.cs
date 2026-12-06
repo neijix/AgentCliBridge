@@ -309,7 +309,7 @@ public sealed class AgentTurnWiringTests : IDisposable
         var argv = File.ReadAllText(File_("argv.txt"));
         Assert.Contains("--disallowedTools WebSearch,WebFetch", argv);
         Assert.DoesNotContain("Bash(acme-browse search:*)", argv); // no checkout here: no allow rule
-        Assert.Contains("Bash(*acme-browse *--a*)", argv);
+        Assert.Contains("Bash(acme-browse *--a*)", argv);
     }
 
     /// <summary>Runs a live turn that asks for each command in turn; the host denies every approval that reaches it; returns the commands that reached the host.</summary>
@@ -348,6 +348,17 @@ public sealed class AgentTurnWiringTests : IDisposable
             "acme-browse search x", "acme-browse status", "acme-browse fetch https://example.com --allow-risky", "acme-browse search x; id", "ls");
 
         Assert.Equal(["acme-browse fetch https://example.com --allow-risky", "acme-browse search x; id"], asked);
+    }
+
+    [Fact]
+    [Trait("Security", "P24")]
+    public async Task With_NoWebScout_the_hosts_scout_tool_still_sends_its_risky_and_plain_fetch_approvals_to_the_host()
+    {
+        var asked = await AskedOfTheHost(
+            r => r with { NoWebScout = true, ScoutTool = ScoutToolTests.Acme },
+            "acme-browse fetch --allow https://example.com", "acme-browse fetch https://example.com", "acme-browse search x", "ls");
+
+        Assert.Equal(["acme-browse fetch --allow https://example.com", "acme-browse fetch https://example.com"], asked);
     }
 
     [Fact]
@@ -425,7 +436,7 @@ public sealed class AgentTurnWiringTests : IDisposable
         Assert.Contains("--disallowedTools", armed.Request.CliArgs);
         // No checkout in this tree: the tool's rules stay out of the allow list (no checkout, no web), its denial stays.
         Assert.DoesNotContain("Bash(acme-browse search:*)", string.Join(' ', armed.Request.CliArgs));
-        Assert.Contains("Bash(*acme-browse *--a*)", string.Join(' ', armed.Request.CliArgs));
+        Assert.Contains("Bash(acme-browse *--a*)", string.Join(' ', armed.Request.CliArgs));
         Assert.Contains("Example Scout", armed.Request.SystemText);
         Assert.Contains("`acme-browse search", armed.Request.SystemText);
     }

@@ -79,9 +79,12 @@ public sealed class ScoutPolicyTests : IDisposable
         var args = new ScoutPolicy(ScoutToolTests.Acme, candidates: [Checkout(ScoutToolTests.Acme)]).CliArgs("claude", isLive: false);
 
         var denied = Value(args, "--disallowedTools").Split(',');
-        Assert.Contains("Bash(*acme-browse *--a*)", denied);
+        Assert.Contains("Bash(acme-browse *--a*)", denied);
+        Assert.Contains("Bash(*/acme-browse *--a*)", denied);
+        Assert.Contains("Bash(* acme-browse *--a*)", denied);
+        Assert.Contains("Bash(*;acme-browse *--a*)", denied);
         Assert.Equal(["Bash(acme-browse search:*)", "Bash(acme-browse status:*)", "Bash(acme-browse fetch:*)"], Value(args, "--allowedTools").Split(','));
-        Assert.DoesNotContain("Bash(*acme-browse *--a*)", Value(new ScoutPolicy(Tool).CliArgs("claude", isLive: false), "--disallowedTools"));
+        Assert.DoesNotContain("Bash(acme-browse *--a*)", Value(new ScoutPolicy(Tool).CliArgs("claude", isLive: false), "--disallowedTools"));
     }
 
     [Fact]
@@ -92,7 +95,7 @@ public sealed class ScoutPolicyTests : IDisposable
         var none = new ScoutPolicy(python, candidates: [Path.Combine(_dir, "nowhere")]).CliArgs("claude", isLive: false);
 
         Assert.DoesNotContain("--allowedTools", none);
-        Assert.DoesNotContain("Bash(python ", Value(none, "--disallowedTools"));
+        Assert.DoesNotContain("Bash(python search", Value(none, "--disallowedTools"));
         Assert.DoesNotContain("--settings", none);
 
         var installed = new ScoutPolicy(python, candidates: [Checkout(python)]).CliArgs("claude", isLive: false);
@@ -101,13 +104,18 @@ public sealed class ScoutPolicyTests : IDisposable
 
     [Fact]
     [Trait("Security", "P24")]
-    public void The_hosts_risky_fetch_denial_needs_a_space_after_the_command_so_a_short_command_spares_other_tools()
+    public void The_hosts_risky_fetch_denial_matches_the_command_as_a_word_so_a_short_command_spares_other_tools()
     {
-        var git = ScoutToolTests.Build(command: "git", module: "git_cli");
-        var denied = Value(new ScoutPolicy(git, candidates: []).CliArgs("claude", isLive: false), "--disallowedTools").Split(',');
+        var s = ScoutToolTests.Build(command: "s", module: "s_cli");
+        var denied = Value(new ScoutPolicy(s, candidates: []).CliArgs("claude", isLive: false), "--disallowedTools").Split(',');
 
-        Assert.Contains("Bash(*git *--a*)", denied);
-        Assert.DoesNotContain("Bash(*git*--a*)", denied);
+        Assert.Contains("Bash(s *--a*)", denied); // starts the line
+        Assert.Contains("Bash(*/s *--a*)", denied); // a path
+        Assert.Contains("Bash(* s *--a*)", denied); // after a space (`cd x && s fetch`)
+        Assert.Contains("Bash(*;s *--a*)", denied);
+        Assert.Contains("Bash(*|s *--a*)", denied);
+        Assert.Contains("Bash(*&s *--a*)", denied);
+        Assert.DoesNotContain(denied, rule => rule.StartsWith("Bash(*s ", StringComparison.Ordinal)); // `ls --all` is not the scout
     }
 
     [Fact]

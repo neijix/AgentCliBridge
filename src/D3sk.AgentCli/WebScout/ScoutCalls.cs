@@ -29,8 +29,13 @@ internal static partial class ScoutCalls
     {
         var text = Quoting().Replace(command, "").ToLowerInvariant();
         return text.Contains("webscout", StringComparison.Ordinal) || text.Contains(RiskyOption[2..], StringComparison.Ordinal)
-            || (tool is not null && text.Contains(tool.Command, StringComparison.Ordinal));
+            || (tool is not null && CommandWord(tool.Command).IsMatch(text));
     }
+
+    // The command as a word: at the start, or after whitespace, `/` or a separator; then whitespace, a separator or the end.
+    // A short command (`s`) is not found inside `ls --all`.
+    private static Regex CommandWord(string command) =>
+        new($"(?:^|[\\s/;|&(]){Regex.Escape(command)}(?:$|[\\s;|&)<>])", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     /// <summary>A tool call that reads a page through the scout (shell form, or a leftover MCP server).</summary>
     internal static bool IsFetchCall(string name, JsonNode? arguments, ScoutTool? tool)

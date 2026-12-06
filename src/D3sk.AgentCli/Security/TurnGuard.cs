@@ -19,7 +19,7 @@ namespace D3sk.AgentCli.Security;
 /// <see cref="LocalReads"/>) never stops a turn or taints it; it is still yielded and logged.
 /// </remarks>
 internal sealed class TurnGuard(
-    InjectionGuard? guard, ScoutPolicy? scout, TurnRecorder? recorder, TurnInput? input, bool isLive, bool activity)
+    InjectionGuard? guard, ScoutPolicy? scout, ScoutTool? tool, TurnRecorder? recorder, TurnInput? input, bool isLive, bool activity)
 {
     /// <summary>The message of the error that ends a non-live turn after a high-severity finding.</summary>
     internal const string NonLiveHighMessage = "Stopped this turn: a tool result matched a high-severity prompt-injection rule.";
@@ -94,11 +94,11 @@ internal sealed class TurnGuard(
         {
             return false;
         }
-        if (ScoutCalls.IsPlainSearch(command, scout?.Tool) || ScoutCalls.IsPlainStatus(command, scout?.Tool) || scout?.IsScoutFetchApproval(approval) == true)
+        if (ScoutCalls.IsPlainSearch(command, tool) || ScoutCalls.IsPlainStatus(command, tool) || scout?.IsScoutFetchApproval(approval) == true)
         {
             return true;
         }
-        return ScoutCalls.PlainVerb(command, scout?.Tool) is null && !ScoutCalls.InvokesScout(command, scout?.Tool);
+        return ScoutCalls.PlainVerb(command, tool) is null && !ScoutCalls.InvokesScout(command, tool);
     }
 
     private bool StopsTurn(InjectionDetected detection)

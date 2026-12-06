@@ -26,7 +26,8 @@ internal static class TurnArming
         var live = LiveTurn.For(r.Input, flavor);
         var isLive = live is not null;
 
-        GiveTool(guard, recorder, scout?.Tool ?? r.ScoutTool);
+        var armedTool = scout?.Tool ?? r.ScoutTool; // taken before a non-enforced flavor drops the policy
+        GiveTool(guard, recorder, armedTool);
 
         var enforced = ScoutPolicy.IsEnforced(flavor);
         var armed = WithWebArgs(r, flavor, enforced, scout, isLive);
@@ -40,7 +41,7 @@ internal static class TurnArming
         }
         var watch = guard is null && recorder is null && live is null
             ? null
-            : new TurnGuard(guard, scout, recorder, live?.Input, isLive, r.Activity);
+            : new TurnGuard(guard, scout, armedTool, recorder, live?.Input, isLive, r.Activity);
         return new ArmedTurn(armed with { Activity = r.Activity || guard is not null || recorder is not null }, watch, live);
     }
 

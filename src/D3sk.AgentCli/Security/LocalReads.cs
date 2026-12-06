@@ -65,12 +65,12 @@ internal static class LocalReads
         FileTools.Contains(call.Name) || (ShellLine(call) is { } command && IsLocalCommand(command));
 
     /// <summary>
-    /// True when the call may have saved outside content on disk: a scout fetch, or a downloader run by a shell line.
+    /// True when the call may have saved outside content on disk: a scout fetch (the host's, or any leftover <c>webscout</c> MCP server's), or a downloader run by a shell line.
     /// The host's scout command (<paramref name="tool"/>, when there is one) counts as a downloader.
     /// </summary>
     internal static bool MayDownload(ToolCall call, ScoutTool? tool)
     {
-        if (ScoutCalls.IsFetchCall(call.Name, call.Arguments, tool))
+        if (ScoutCalls.IsFetchCall(call.Name, call.Arguments, tool) || ScoutCalls.IsGenericMcpFetch(call.Name))
         {
             return true;
         }

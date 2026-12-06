@@ -167,12 +167,49 @@ public class MlxSecurityTests
     }
 
     [Fact]
-    public void The_four_host_values_are_required_members()
+    public void The_three_host_names_are_required_members_and_the_socket_path_is_optional()
     {
-        foreach (var name in new[] { nameof(MlxOptions.KeychainEntry), nameof(MlxOptions.SocketPath), nameof(MlxOptions.ServerName), nameof(MlxOptions.SetupCommand) })
+        foreach (var name in new[] { nameof(MlxOptions.KeychainEntry), nameof(MlxOptions.ServerName), nameof(MlxOptions.SetupCommand) })
         {
             var property = typeof(MlxOptions).GetProperty(name)!;
             Assert.True(property.IsDefined(typeof(System.Runtime.CompilerServices.RequiredMemberAttribute), false), name);
         }
+
+        Assert.False(typeof(MlxOptions).GetProperty(nameof(MlxOptions.SocketPath))!.IsDefined(typeof(System.Runtime.CompilerServices.RequiredMemberAttribute), false));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("a\"b")]
+    [InlineData("a`b")]
+    [InlineData("a\b")]
+    [InlineData("a\nb")]
+    public void A_keychain_entry_server_name_or_setup_command_with_a_quote_or_control_character_is_refused(string bad)
+    {
+        Assert.Throws<ArgumentException>(() => Options("/x") with { KeychainEntry = bad });
+        Assert.Throws<ArgumentException>(() => Options("/x") with { ServerName = bad });
+        Assert.Throws<ArgumentException>(() => Options("/x") with { SetupCommand = bad });
+    }
+
+    [Fact]
+    public async Task Without_a_socket_path_or_a_tls_endpoint_connecting_names_the_missing_setting()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows has no socket transport yet");
+        var options = Options("/x") with { SocketPath = null };
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => MlxLink.ConnectAsync(options, TestContext.Current.CancellationToken));
+
+        Assert.Contains(nameof(MlxOptions.SocketPath), error.Message);
+    }
+
+    [Fact]
+    public async Task A_plain_http_endpoint_is_refused_without_needing_a_socket_path()
+    {
+        var options = Options("/x", https: new Uri("http://example.invalid/")) with { SocketPath = null };
+
+        using var link = await MlxLink.ConnectAsync(options, TestContext.Current.CancellationToken);
+
+        Assert.Equal(LocalServiceStatus.NeedsUpdate, link.State.Status);
     }
 }

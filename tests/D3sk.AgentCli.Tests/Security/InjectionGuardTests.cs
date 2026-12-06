@@ -315,6 +315,7 @@ public class InjectionGuardTests
         Assert.True(LocalReads.MayDownload(new ToolCall("t1", "Bash", new JsonObject { ["command"] = "curl -so p.html https://example.com" }), null));
         Assert.True(LocalReads.MayDownload(new ToolCall("t1", "mcp__acme-mcp__fetch", new JsonObject { ["url"] = "https://example.com" }), ScoutToolTests.Acme));
         Assert.False(LocalReads.MayDownload(new ToolCall("t1", "mcp__acme-mcp__fetch", new JsonObject { ["url"] = "https://example.com" }), null));
+        Assert.True(LocalReads.MayDownload(new ToolCall("t1", "mcp__webscout-mcp__fetch", new JsonObject { ["url"] = "https://example.com" }), null)); // the generic word needs no tool
     }
 
     [Fact]

@@ -14,46 +14,28 @@ scout and of its local model server. A host that passed nothing before must now 
 - `ScoutTool` (public record): the host's web scout. Its constructor takes, in order, the shell `command`,
   the `displayName` used in prompts and messages, the leftover `mcpServer` name, the `checkoutFolder` name, the Python
   `module`, the `folderEnv` and `socketEnv` variable names and the `keychainEntry` that holds the scout's key.
-  It validates and throws `ArgumentException` otherwise: `command` is dot-separated labels of `[a-z0-9_-]` (at most
-  63 characters, it forms the `<command>.local` host label), `module` matches `^[a-z0-9][a-z0-9._-]*# Changelog
-
-The C# line on `main`, tagged `dotnet-v<semver>`. The Python line lives on the `python` branch
-with its own `v*` tags; this file does not cover it.
-
-, `mcpServer`
-  `^[a-z0-9][a-z0-9_-]*# Changelog
-
-The C# line on `main`, tagged `dotnet-v<semver>`. The Python line lives on the `python` branch
-with its own `v*` tags; this file does not cover it.
-
-, `checkoutFolder` `^[A-Za-z0-9][A-Za-z0-9._-]*# Changelog
-
-The C# line on `main`, tagged `dotnet-v<semver>`. The Python line lives on the `python` branch
-with its own `v*` tags; this file does not cover it.
-
-, the two variable names `^[A-Z][A-Z0-9_]*# Changelog
-
-The C# line on `main`, tagged `dotnet-v<semver>`. The Python line lives on the `python` branch
-with its own `v*` tags; this file does not cover it.
-
-;
-  `displayName` and `keychainEntry` are non-blank text with no control or format character and no quote, backtick or backslash.
+  It validates and throws `ArgumentException` otherwise: `command` is dot-separated non-empty labels of `[a-z0-9_-]`
+  starting with a letter or digit (at most 63 characters in all, it forms the `<command>.local` host label); `module`
+  matches `^[a-z0-9][a-z0-9._-]*$`; `mcpServer` matches `^[a-z0-9][a-z0-9_-]*$` (Claude Code turns any other character of a
+  server name into an underscore); `checkoutFolder` matches `^[A-Za-z0-9][A-Za-z0-9._-]*$`; `folderEnv` and `socketEnv`
+  match `^[A-Z][A-Z0-9_]*$`; `displayName` and `keychainEntry` are non-blank text with no control or format character
+  and no quote, backtick or backslash.
 - `AgentTurnRequest.ScoutTool`: with no `WebScout`, it builds the default `ScoutPolicy`; a given `WebScout` arms with its own tool.
 - `ScoutPolicy.Tool`: the tool the policy was built with.
-- `MlxOptions.KeychainEntry`, `ServerName` and `SetupCommand`, required like `SocketPath`. The messages
+- `MlxOptions.KeychainEntry`, `ServerName` and `SetupCommand` (required). Each is checked like the `ScoutTool` text values: non-blank, no control or format character, no quote, backtick or backslash (`ArgumentException`). The messages
   name them (no-key: keychain entry and setup command; refused key: setup command; not running: server name).
 
 ### Changed
 - `ScoutPolicy`'s constructor takes a `ScoutTool` (first parameter). Its shim, allow/ask/deny rules, Off-mode MCP
   denials (`mcp__<server>__search|fetch`) and briefings come from the tool. The allow rules are added only when a
-  checkout is found (no checkout, no web), and the risky-fetch denials also match the host's command.
+  checkout is found (no checkout, no web), and the risky-fetch denials also match the host's command as a word (at the start, after a path slash, a space or `;`, `|`, `&`), so a short command does not match `ls --all`.
 - `ScoutPolicy.FetchUrl(command)` is an instance member (it reads the policy's tool); it was static.
 - `ScoutLocator.DefaultCandidates`, `FindCheckout` and `Locate` take the `ScoutTool` as first parameter.
 - `WebScoutClient`'s constructor takes the `ScoutTool` after the endpoint; the request's `Host` label is `<command>.local`.
 - `TurnRecorder.Observe` returns `bool` (true when it logged a withheld fetch) instead of `void`. `InjectionGuard`
   and `SecurityLog` keep their public signatures; arming gives the guard and the recorder the armed policy's tool,
   overriding any a host-given one had.
-- `MlxOptions.SocketPath` is required (no default socket path).
+- `MlxOptions.SocketPath` is `string?` and no longer has a default (not required): `MlxLink.ConnectAsync` throws `InvalidOperationException` naming it only when it is needed, that is with no `HttpsBase` on a platform with socket transport.
 - Without a tool (no `ScoutTool`, no `WebScout`, `NoWebScout` false) no scout is armed, but a Claude turn still
   denies the native `WebSearch` and `WebFetch`; `NoWebScout = true` behaves as before. The name-independent checks
   (the generic `webscout` word, `--allow-risky`, downloaders) stay on, and the host's scout command is recognized too.
@@ -63,7 +45,8 @@ with its own `v*` tags; this file does not cover it.
 - `IScoutKeySource.EntryName`: the keychain entry is the `ScoutTool`'s `KeychainEntry`.
 - `ScoutLocator.CheckoutName`, `Module` and `SocketEnv`: they come from the `ScoutTool`.
 - `ScoutPolicy.Command`: use `ScoutPolicy.Tool.Command`.
-- `MlxOptions.KeychainEntry` and `KeychainAccount` constants and the default socket path: the host gives them.
+- `MlxOptions.KeychainEntry` and `KeychainAccount` constants and the default socket path: the host gives them. The host's `KeySource` owns the keychain account entirely; there is no replacement member for `KeychainAccount`.
+- Used directly (not through an armed turn), `InjectionGuard` and `TurnRecorder` only run the name-independent checks for the host's scout: their `Tool` is set by arming.
 
 
 ## [dotnet-v0.9.0] — 2026-12-02
