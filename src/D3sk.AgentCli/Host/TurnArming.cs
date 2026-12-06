@@ -14,30 +14,21 @@ internal sealed record ArmedTurn(AgentTurnRequest Request, TurnGuard? Watch, Liv
 internal static class TurnArming
 {
     /// <summary>
-    /// The request for <paramref name="flavor"/> with the scout's arguments, briefing and PATH, the guard's policy and
+    /// The request for <paramref name="flavor"/> with the scout's arguments (or, without a scout, the native web tools denied), briefing and PATH, the guard's policy and
     /// the tool events the guard and the log need. The scout's settings merge into one <c>--settings</c>.
     /// </summary>
     internal static ArmedTurn Arm(AgentTurnRequest r, string flavor)
     {
         var guard = r.NoGuard ? null : r.Guard ?? new InjectionGuard();
-        var scout = r.NoWebScout ? null : r.WebScout ?? new ScoutPolicy();
+        var scout = r.NoWebScout ? null : r.WebScout ?? (r.ScoutTool is { } tool ? new ScoutPolicy(tool) : null);
         var log = r.NoSecurityLog ? null : r.SecurityLog ?? new SecurityLog();
         var recorder = log?.Turn(r.Command, r.Model, r.Cwd);
         var live = LiveTurn.For(r.Input, flavor);
         var isLive = live is not null;
 
-        var armed = r;
-        if (scout is not null && ScoutPolicy.IsEnforced(flavor))
-        {
-            var args = scout.CliArgs(flavor, isLive, !isLive || r.AllowedTools is not null);
-            armed = armed with
-            {
-                CliArgs = SettingsArgs.Merge([.. r.CliArgs, .. args]),
-                SystemText = scout.SystemText(flavor, r.SystemText),
-                ExtraEnv = scout.MergeEnv(flavor, r.Env, r.ExtraEnv),
-            };
-        }
-        else
+        var enforced = ScoutPolicy.IsEnforced(flavor);
+        var armed = WithWebArgs(r, flavor, enforced, scout, isLive);
+        if (!enforced)
         {
             scout = null;
         }
@@ -49,5 +40,25 @@ internal static class TurnArming
             ? null
             : new TurnGuard(guard, scout, recorder, live?.Input, isLive, r.Activity);
         return new ArmedTurn(armed with { Activity = r.Activity || guard is not null || recorder is not null }, watch, live);
+    }
+
+    // The scout's arguments, briefing and PATH; without a scout a Claude turn still has no web (fail closed).
+    private static AgentTurnRequest WithWebArgs(AgentTurnRequest r, string flavor, bool enforced, ScoutPolicy? scout, bool isLive)
+    {
+        if (!enforced)
+        {
+            return r;
+        }
+        if (scout is not null)
+        {
+            var args = scout.CliArgs(flavor, isLive, !isLive || r.AllowedTools is not null);
+            return r with
+            {
+                CliArgs = SettingsArgs.Merge([.. r.CliArgs, .. args]),
+                SystemText = scout.SystemText(flavor, r.SystemText),
+                ExtraEnv = scout.MergeEnv(flavor, r.Env, r.ExtraEnv),
+            };
+        }
+        return r.NoWebScout ? r : r with { CliArgs = SettingsArgs.Merge([.. r.CliArgs, "--disallowedTools", ScoutPolicy.NativeWebTools]) };
     }
 }

@@ -5,6 +5,7 @@ using D3sk.AgentCli.Host;
 using D3sk.AgentCli.Runner;
 using D3sk.AgentCli.Security;
 using D3sk.AgentCli.WebScout;
+using D3sk.AgentCli.Tests.WebScout;
 
 namespace D3sk.AgentCli.Tests.Host;
 
@@ -19,6 +20,8 @@ public sealed class AgentTurnWiringTests : IDisposable
     private const string Result = "echo '{\"type\":\"result\",\"subtype\":\"success\",\"session_id\":\"s1\",\"result\":\"pong\",\"num_turns\":1}'";
 
     private readonly string _folder = Directory.CreateTempSubdirectory("d3sk-wiring-").FullName;
+
+    private static ScoutTool Tool => ScoutToolTests.Example;
 
     public void Dispose() => Directory.Delete(_folder, true);
 
@@ -236,14 +239,14 @@ public sealed class AgentTurnWiringTests : IDisposable
     [Trait("Security", "P24")]
     public async Task A_web_turn_denies_the_native_web_tools_puts_the_scout_shim_first_and_briefs_the_agent()
     {
-        var checkout = Path.Combine(_folder, "scout", "D3SKWEBSCOUT");
+        var checkout = Path.Combine(_folder, "scout", Tool.CheckoutFolder);
         var python = ScoutLocator.VenvPython(checkout);
         Directory.CreateDirectory(Path.GetDirectoryName(python)!);
         File.WriteAllText(python, "");
-        Directory.CreateDirectory(Path.Combine(checkout, "src", ScoutLocator.Module));
+        Directory.CreateDirectory(Path.Combine(checkout, "src", Tool.Module));
         var shims = File_("shims");
         var cli = Cli($"echo \"$@\" > '{File_("argv.txt")}'\necho \"$PATH\" > '{File_("path.txt")}'\necho \"$WEBSCOUT_CALLER\" > '{File_("caller.txt")}'\n{Init}\n{Text}\n{Result}");
-        var scout = new ScoutPolicy(candidates: [checkout], caller: "wiring-test", shimFolder: shims);
+        var scout = new ScoutPolicy(Tool, candidates: [checkout], caller: "wiring-test", shimFolder: shims);
 
         var events = await Collect(Turn(cli, r => r with { NoWebScout = false, WebScout = scout }));
 
@@ -252,10 +255,120 @@ public sealed class AgentTurnWiringTests : IDisposable
         Assert.True(failed is null, $"the turn failed: {failed?.Code}: {failed?.Message}");
         var argv = File.ReadAllText(File_("argv.txt"));
         Assert.Contains("--disallowedTools WebSearch,WebFetch", argv);
-        Assert.Contains("D3SKWEBSCOUT only", argv);
+        Assert.Contains("Example Scout only", argv);
         Assert.StartsWith(Path.GetFullPath(shims), File.ReadAllText(File_("path.txt")).Trim(), StringComparison.Ordinal);
         Assert.Equal("wiring-test", File.ReadAllText(File_("caller.txt")).Trim());
-        Assert.True(File.Exists(Path.Combine(shims, ScoutPolicy.Command)));
+        Assert.True(File.Exists(Path.Combine(shims, Tool.Command)));
+    }
+
+    [Fact]
+    [Trait("Security", "P24")]
+    public async Task A_claude_turn_with_no_scout_tool_has_no_scout_and_still_no_web()
+    {
+        var cli = Cli($"echo \"$@\" > '{File_("argv.txt")}'\necho \"$PATH\" > '{File_("path.txt")}'\n{Init}\n{Text}\n{Result}");
+        var shims = File_("shims");
+
+        var events = await Collect(Turn(cli, r => r with { NoWebScout = false, ShimFolder = shims }));
+
+        var failed = events.OfType<StreamError>().FirstOrDefault();
+        Assert.True(failed is null, $"the turn failed: {failed?.Code}: {failed?.Message}");
+        var argv = File.ReadAllText(File_("argv.txt"));
+        Assert.Contains("--disallowedTools WebSearch,WebFetch", argv);
+        Assert.DoesNotContain("search:*", argv); // the host's own --allowedTools may be there, a scout rule may not
+        Assert.DoesNotContain(Tool.Command, argv);
+        Assert.DoesNotContain("Example Scout", argv);
+        Assert.DoesNotContain("allow-risky", argv);
+        // The host's own ShimFolder goes on PATH for every turn (AgentLaunch); no scout shim is written in it.
+        Assert.False(Directory.Exists(shims));
+    }
+
+    [Fact]
+    [Trait("Security", "P24")]
+    public async Task NoWebScout_leaves_the_native_web_tools_alone()
+    {
+        var cli = Cli($"echo \"$@\" > '{File_("argv.txt")}'\n{Init}\n{Text}\n{Result}");
+
+        await Collect(Turn(cli, r => r with { NoWebScout = true, ScoutTool = Tool }));
+
+        var argv = File.ReadAllText(File_("argv.txt"));
+        Assert.DoesNotContain("WebSearch,WebFetch", argv); // LocalReads denials may be there, the native web tools are not denied
+        Assert.DoesNotContain(Tool.Command, argv);
+    }
+
+    [Fact]
+    [Trait("Security", "P24")]
+    public async Task A_scout_tool_alone_arms_the_default_policy_with_its_command()
+    {
+        var cli = Cli($"echo \"$@\" > '{File_("argv.txt")}'\n{Init}\n{Text}\n{Result}");
+
+        await Collect(Turn(cli, r => r with { NoWebScout = false, ScoutTool = ScoutToolTests.Acme }));
+
+        var argv = File.ReadAllText(File_("argv.txt"));
+        Assert.Contains("--disallowedTools WebSearch,WebFetch", argv);
+        Assert.DoesNotContain("Bash(acme-browse search:*)", argv); // no checkout here: no allow rule
+        Assert.Contains("Bash(*acme-browse *--a*)", argv);
+    }
+
+    private static AgentTurnRequest Bare(Func<AgentTurnRequest, AgentTurnRequest>? tune = null)
+    {
+        var request = new AgentTurnRequest { Command = "claude", Prompt = "hi", Env = HostEnv, NoGuard = true, NoSecurityLog = true };
+        return tune?.Invoke(request) ?? request;
+    }
+
+    [Fact]
+    [Trait("Security", "P24")]
+    public void Arming_a_claude_turn_with_no_scout_tool_denies_the_native_web_tools_and_adds_no_scout()
+    {
+        var armed = TurnArming.Arm(Bare(), "claude");
+
+        Assert.Equal(["--disallowedTools", "WebSearch,WebFetch"], armed.Request.CliArgs);
+        Assert.Equal("", armed.Request.SystemText);
+        Assert.Null(armed.Request.ExtraEnv);
+        Assert.Null(armed.Watch);
+    }
+
+    [Fact]
+    [Trait("Security", "P24")]
+    public void Arming_keeps_the_hosts_own_args_when_no_scout_tool_is_given()
+    {
+        var armed = TurnArming.Arm(Bare(r => r with { CliArgs = ["--verbose"] }), "claude");
+
+        Assert.Equal(["--verbose", "--disallowedTools", "WebSearch,WebFetch"], armed.Request.CliArgs);
+    }
+
+    [Fact]
+    [Trait("Security", "P24")]
+    public void Arming_another_CLI_or_NoWebScout_adds_no_web_rule()
+    {
+        Assert.Empty(TurnArming.Arm(Bare(), "gemini").Request.CliArgs);
+        Assert.Empty(TurnArming.Arm(Bare(r => r with { NoWebScout = true }), "claude").Request.CliArgs);
+        Assert.Empty(TurnArming.Arm(Bare(r => r with { NoWebScout = true, ScoutTool = Tool }), "claude").Request.CliArgs);
+    }
+
+    [Fact]
+    [Trait("Security", "P24")]
+    public void Arming_with_a_scout_tool_alone_builds_the_default_policy_from_it()
+    {
+        var armed = TurnArming.Arm(Bare(r => r with { ScoutTool = ScoutToolTests.Acme, ShimFolder = null }), "claude");
+
+        Assert.Contains("--disallowedTools", armed.Request.CliArgs);
+        // No checkout in this tree: the tool's rules stay out of the allow list (no checkout, no web), its denial stays.
+        Assert.DoesNotContain("Bash(acme-browse search:*)", string.Join(' ', armed.Request.CliArgs));
+        Assert.Contains("Bash(*acme-browse *--a*)", string.Join(' ', armed.Request.CliArgs));
+        Assert.Contains("Example Scout", armed.Request.SystemText);
+        Assert.Contains("`acme-browse search", armed.Request.SystemText);
+    }
+
+    [Fact]
+    [Trait("Security", "P24")]
+    public void Arming_a_given_policy_wins_over_the_scout_tool()
+    {
+        var policy = new ScoutPolicy(Tool, candidates: []);
+
+        var armed = TurnArming.Arm(Bare(r => r with { WebScout = policy, ScoutTool = ScoutToolTests.Acme }), "claude");
+
+        Assert.Contains("Example Scout", armed.Request.SystemText);
+        Assert.DoesNotContain("acme-browse", string.Join(' ', armed.Request.CliArgs) + armed.Request.SystemText);
     }
 
     [Fact]

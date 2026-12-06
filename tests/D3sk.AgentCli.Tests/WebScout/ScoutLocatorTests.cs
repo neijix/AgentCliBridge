@@ -6,15 +6,17 @@ public sealed class ScoutLocatorTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("scoutloc").FullName;
 
+    private static ScoutTool Tool => ScoutToolTests.Example;
+
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
     private string Checkout(string root)
     {
-        var folder = Path.Combine(_dir, root, "D3SKWEBSCOUT");
+        var folder = Path.Combine(_dir, root, Tool.CheckoutFolder);
         var python = ScoutLocator.VenvPython(folder);
         Directory.CreateDirectory(Path.GetDirectoryName(python)!);
         File.WriteAllText(python, "");
-        Directory.CreateDirectory(Path.Combine(folder, "src", "d3skwebscout"));
+        Directory.CreateDirectory(Path.Combine(folder, "src", Tool.Module));
         return folder;
     }
 
@@ -22,25 +24,25 @@ public sealed class ScoutLocatorTests : IDisposable
     [Fact]
     public void Candidates_are_the_explicit_folder_alone_or_the_code_roots()
     {
-        Assert.Equal(["/x/scout"], ScoutLocator.DefaultCandidates(n => n == "D3SKWEBSCOUT_DIR" ? "/x/scout" : "/y", "/h"));
+        Assert.Equal(["/x/scout"], ScoutLocator.DefaultCandidates(Tool, n => n == "EXAMPLE_SCOUT_DIR" ? "/x/scout" : "/y", "/h"));
         Assert.Equal(
-            [Path.Combine("/y", "D3SKWEBSCOUT"), Path.Combine("/h", "Code", "D3SKWEBSCOUT"), Path.Combine("/h", "CODE", "D3SKWEBSCOUT")],
-            ScoutLocator.DefaultCandidates(n => n == "AI_CODE_ROOT" ? "/y" : null, "/h"));
+            [Path.Combine("/y", "EXAMPLE-SCOUT"), Path.Combine("/h", "Code", "EXAMPLE-SCOUT"), Path.Combine("/h", "CODE", "EXAMPLE-SCOUT")],
+            ScoutLocator.DefaultCandidates(Tool, n => n == "AI_CODE_ROOT" ? "/y" : null, "/h"));
         Assert.Equal(
-            [Path.Combine("/h", "Code", "D3SKWEBSCOUT"), Path.Combine("/h", "CODE", "D3SKWEBSCOUT")],
-            ScoutLocator.DefaultCandidates(_ => null, "/h"));
+            [Path.Combine("/h", "Code", "EXAMPLE-SCOUT"), Path.Combine("/h", "CODE", "EXAMPLE-SCOUT")],
+            ScoutLocator.DefaultCandidates(Tool, _ => null, "/h"));
     }
 
     [Trait("Preserve", "P23")]
     [Fact]
     public void An_installed_checkout_is_found_and_an_empty_folder_is_skipped()
     {
-        var empty = Path.Combine(_dir, "other", "D3SKWEBSCOUT");
+        var empty = Path.Combine(_dir, "other", "EXAMPLE-SCOUT");
         Directory.CreateDirectory(empty);
         var installed = Checkout("code");
 
-        Assert.Equal(Path.GetFullPath(installed), ScoutLocator.FindCheckout([empty, installed]));
-        Assert.Null(ScoutLocator.FindCheckout([empty]));
+        Assert.Equal(Path.GetFullPath(installed), ScoutLocator.FindCheckout(Tool, [empty, installed]));
+        Assert.Null(ScoutLocator.FindCheckout(Tool, [empty]));
     }
 
     [Trait("Preserve", "P23")]
@@ -48,13 +50,27 @@ public sealed class ScoutLocatorTests : IDisposable
     public void A_checkout_only_under_home_CODE_is_found()
     {
         var installed = Checkout("CODE");
-        var location = ScoutLocator.Locate(_ => null, _dir);
+        var location = ScoutLocator.Locate(Tool, _ => null, _dir);
 
         // macOS and Windows disks are case-insensitive: ~/Code and ~/CODE are one folder there.
         var comparison = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
         Assert.Equal(Path.GetFullPath(installed), location!.Checkout, StringComparer.FromComparison(comparison));
         Assert.Equal(Path.Combine(location.Checkout, "data", "webscout.sock"), location.SocketPath);
-        Assert.Null(ScoutLocator.Locate(_ => null, Path.Combine(_dir, "nowhere")));
+        Assert.Null(ScoutLocator.Locate(Tool, _ => null, Path.Combine(_dir, "nowhere")));
+    }
+
+    [Trait("Preserve", "P23")]
+    [Fact]
+    public void The_socket_comes_from_the_variable_the_tool_names()
+    {
+        var installed = Checkout("s");
+        var socket = Path.Combine(_dir, "custom.sock");
+
+        var location = ScoutLocator.Locate(Tool, n => n == "EXAMPLE_SCOUT_SOCKET" ? socket : n == "EXAMPLE_SCOUT_DIR" ? installed : null, _dir);
+        Assert.Equal(socket, location!.SocketPath);
+
+        var other = ScoutLocator.Locate(Tool, n => n == "WEBSCOUT_SOCKET" ? socket : n == "EXAMPLE_SCOUT_DIR" ? installed : null, _dir);
+        Assert.Equal(Path.Combine(other!.Checkout, "data", "webscout.sock"), other.SocketPath);
     }
 
     [Trait("Preserve", "P23")]

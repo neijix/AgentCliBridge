@@ -92,10 +92,16 @@ public sealed record AgentTurnRequest
     public bool NoGuard { get; init; }
 
     /// <summary>
-    /// Claude only: the web policy (web through D3SKWEBSCOUT only); null with <see cref="NoWebScout"/> false is a
-    /// default <see cref="ScoutPolicy"/>.
+    /// Claude only: the web policy (web through the host's scout only); null with <see cref="NoWebScout"/> false
+    /// is a default <see cref="ScoutPolicy"/> built from <see cref="ScoutTool"/>, and none when that is null too.
     /// </summary>
     public ScoutPolicy? WebScout { get; init; }
+
+    /// <summary>
+    /// The host's web scout. With no <see cref="WebScout"/>, it builds the default policy; with neither, no scout is
+    /// armed and a Claude turn has no web at all (WebSearch and WebFetch stay denied) unless <see cref="NoWebScout"/> is set.
+    /// </summary>
+    public ScoutTool? ScoutTool { get; init; }
 
     /// <summary>Turns the web policy off: Claude keeps its own WebSearch and WebFetch.</summary>
     public bool NoWebScout { get; init; }
