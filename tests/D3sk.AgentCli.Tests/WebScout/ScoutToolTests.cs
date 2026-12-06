@@ -39,6 +39,27 @@ public sealed class ScoutToolTests
 
     [Theory]
     [Trait("Security", "P24")]
+    [InlineData("a..b")]
+    [InlineData("x.")]
+    [InlineData("a.-b")]
+    [InlineData("a._b")]
+    [InlineData("a.")]
+    public void A_command_with_an_empty_or_malformed_label_is_refused(string bad) =>
+        Assert.Throws<ArgumentException>(() => Build(command: bad));
+
+    [Fact]
+    [Trait("Security", "P24")]
+    public void A_command_longer_than_a_host_label_is_refused_and_every_accepted_one_forms_a_host()
+    {
+        Assert.Throws<ArgumentException>(() => Build(command: new string('a', 64)));
+        foreach (var command in new[] { "a", "a.b", "a-b_c.d9", new string('a', 63) })
+        {
+            Assert.True(Uri.TryCreate($"http://{Build(command: command).Command}.local", UriKind.Absolute, out _), command);
+        }
+    }
+
+    [Theory]
+    [Trait("Security", "P24")]
     [InlineData("*")]
     [InlineData("a,b")]
     [InlineData("a)")]

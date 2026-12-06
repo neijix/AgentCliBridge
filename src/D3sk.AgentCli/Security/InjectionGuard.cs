@@ -51,6 +51,12 @@ public sealed partial class InjectionGuard
     private readonly IReadOnlyList<Rule> _rules;
     private bool _mayHaveDownloaded; // a local file may now hold a page this turn fetched: reads are no longer exempt
 
+    /// <summary>
+    /// The turn's web scout, set by the turn's arming over whatever a host gave (a guard serves one turn, so the
+    /// last arming wins): its command and MCP server are recognized as scout calls. Null: only the name-independent checks run.
+    /// </summary>
+    internal ScoutTool? Tool { get; set; }
+
     /// <summary>Deny non-read-only approvals once tainted (false: only detect and report).</summary>
     public bool BlockAfterInjection { get; }
 
@@ -91,7 +97,7 @@ public sealed partial class InjectionGuard
         if (streamEvent is ToolCall call)
         {
             _toolCalls[call.CallId] = call;
-            _mayHaveDownloaded |= LocalReads.MayDownload(call);
+            _mayHaveDownloaded |= LocalReads.MayDownload(call, Tool);
             return null;
         }
         if (streamEvent is not ToolResult result)
@@ -144,7 +150,7 @@ public sealed partial class InjectionGuard
         }
         var command = ScoutCalls.ShellCommand(call.Name, call.Arguments);
         // Any command naming the scout, not only a plain fetch: a host may approve a chained one.
-        if (!(ScoutCalls.IsFetchCall(call.Name, call.Arguments) || (command is not null && ScoutCalls.InvokesScout(command))))
+        if (!(ScoutCalls.IsFetchCall(call.Name, call.Arguments, Tool) || ScoutCalls.IsGenericMcpFetch(call.Name) || (command is not null && ScoutCalls.InvokesScout(command, Tool))))
         {
             return false;
         }

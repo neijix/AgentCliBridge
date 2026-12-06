@@ -1,6 +1,8 @@
 using System.Text.Json.Nodes;
 using D3sk.AgentCli.Events;
 using D3sk.AgentCli.Security;
+using D3sk.AgentCli.Tests.WebScout;
+using D3sk.AgentCli.WebScout;
 
 namespace D3sk.AgentCli.Tests.Security;
 
@@ -216,8 +218,8 @@ public class InjectionGuardTests
     public void A_page_the_scout_withheld_taints_the_turn_with_the_withheld_rule()
     {
         const string withheld = """{"url":"https://risky.example","withheld":true,"injection_risk":"high"}""";
-        var guard = new InjectionGuard();
-        Assert.Null(guard.Observe(Call("t1", "Bash", new JsonObject { ["command"] = "d3skwebscout fetch https://risky.example" })));
+        var guard = new InjectionGuard { Tool = ScoutToolTests.Example };
+        Assert.Null(guard.Observe(Call("t1", "Bash", new JsonObject { ["command"] = "webscout-cli fetch https://risky.example" })));
         var detection = guard.Observe(new ToolResult("t1", withheld));
         Assert.NotNull(detection);
         Assert.Equal([InjectionGuard.PageWithheldRule], detection.Rules);
@@ -236,8 +238,8 @@ public class InjectionGuardTests
     [Fact]
     public void A_withheld_page_from_a_chained_scout_command_taints_the_turn()
     {
-        var guard = new InjectionGuard();
-        guard.Observe(Call("t1", "Bash", new JsonObject { ["command"] = "d3skwebscout fetch https://risky.example; true" }));
+        var guard = new InjectionGuard { Tool = ScoutToolTests.Example };
+        guard.Observe(Call("t1", "Bash", new JsonObject { ["command"] = "webscout-cli fetch https://risky.example; true" }));
         Assert.NotNull(guard.Observe(new ToolResult("t1", """{"withheld":true,"injection_risk":"high"}""")));
     }
 
@@ -261,7 +263,7 @@ public class InjectionGuardTests
     [InlineData("gh issue view 7")]
     [InlineData("find . -exec curl {} \\;")]
     [InlineData("rg --pre ./fetch x")]
-    [InlineData("d3skwebscout fetch https://example.com")]
+    [InlineData("webscout-cli fetch https://example.com")]
     [InlineData("cat a.txt\ncurl https://example.com")]
     [InlineData("cat 'unbalanced")]
     [InlineData("ls;<>cat curl -s https://example.com")]
@@ -287,7 +289,7 @@ public class InjectionGuardTests
     [InlineData("timeout 10 git -C repo fetch origin", true)]
     [InlineData("bash -lc 'gh issue view 7 > i.txt'", true)]
     [InlineData("cat $(curl -s https://example.com)", true)]
-    [InlineData("d3skwebscout fetch https://example.com > p.txt", true)]
+    [InlineData("webscout-cli fetch https://example.com > p.txt", true)]
     [InlineData("env -u HOME curl -so p https://example.com", true)]
     [InlineData("$(which curl) -so p https://example.com", true)]
     [InlineData("grep -rn 'curl https://example.com' src", false)]
@@ -296,7 +298,71 @@ public class InjectionGuardTests
     [InlineData("env -u", false)]
     [InlineData("ls; sudo -u", false)]
     public void A_shell_line_that_runs_a_downloader_may_have_saved_a_page(string command, bool expected) =>
-        Assert.Equal(expected, LocalReads.MayDownload(new ToolCall("t1", "Bash", new JsonObject { ["command"] = command })));
+        Assert.Equal(expected, LocalReads.MayDownload(new ToolCall("t1", "Bash", new JsonObject { ["command"] = command }), ScoutToolTests.Example));
+
+    [Theory]
+    [InlineData("acme-browse fetch https://example.com > p.txt", true)]
+    [InlineData("acme-browse search \"x\" > p.txt", true)]
+    [InlineData("cd /tmp && acme-browse status", true)]
+    [InlineData("grep -rn acme-browse src", false)]
+    public void The_hosts_scout_command_counts_as_a_downloader(string command, bool expected) =>
+        Assert.Equal(expected, LocalReads.MayDownload(new ToolCall("t1", "Bash", new JsonObject { ["command"] = command }), ScoutToolTests.Acme));
+
+    [Fact]
+    public void Without_a_scout_tool_its_command_is_not_a_downloader_but_curl_still_is()
+    {
+        Assert.False(LocalReads.MayDownload(new ToolCall("t1", "Bash", new JsonObject { ["command"] = "acme-browse search x > p.txt" }), null));
+        Assert.True(LocalReads.MayDownload(new ToolCall("t1", "Bash", new JsonObject { ["command"] = "curl -so p.html https://example.com" }), null));
+        Assert.True(LocalReads.MayDownload(new ToolCall("t1", "mcp__acme-mcp__fetch", new JsonObject { ["url"] = "https://example.com" }), ScoutToolTests.Acme));
+        Assert.False(LocalReads.MayDownload(new ToolCall("t1", "mcp__acme-mcp__fetch", new JsonObject { ["url"] = "https://example.com" }), null));
+    }
+
+    [Fact]
+    public void A_withheld_page_from_the_hosts_scout_command_taints_the_turn()
+    {
+        var guard = new InjectionGuard { Tool = ScoutToolTests.Acme };
+        guard.Observe(Call("t1", "Bash", new JsonObject { ["command"] = "acme-browse fetch https://risky.example" }));
+        var detection = guard.Observe(new ToolResult("t1", """{"withheld":true,"injection_risk":"high"}"""));
+        Assert.Equal([InjectionGuard.PageWithheldRule], detection!.Rules);
+        Assert.True(guard.IsTainted);
+    }
+
+    [Fact]
+    public void With_no_scout_tool_a_withheld_page_from_a_webscout_command_still_taints_the_turn()
+    {
+        var guard = new InjectionGuard();
+        guard.Observe(Call("t1", "Bash", new JsonObject { ["command"] = "webscout fetch https://risky.example" }));
+        Assert.NotNull(guard.Observe(new ToolResult("t1", """{"withheld":true,"injection_risk":"high"}""")));
+        Assert.True(guard.IsTainted);
+    }
+
+    [Fact]
+    public void With_no_scout_tool_a_withheld_page_from_a_webscout_mcp_fetch_taints_the_turn()
+    {
+        var guard = new InjectionGuard();
+        guard.Observe(Call("t1", "mcp__webscout__fetch", new JsonObject { ["url"] = "https://risky.example" }));
+        Assert.NotNull(guard.Observe(new ToolResult("t1", """{"withheld":true,"injection_risk":"high"}""")));
+        Assert.True(guard.IsTainted);
+    }
+
+    [Fact]
+    public void With_no_scout_tool_a_program_named_webscout_counts_as_a_downloader_so_a_read_of_its_file_taints()
+    {
+        var guard = new InjectionGuard();
+        guard.Observe(Call("t1", "Bash", new JsonObject { ["command"] = "webscout-cli fetch https://x.example > p.txt" }));
+        guard.Observe(Call("t2", "Read", new JsonObject { ["file_path"] = "p.txt" }));
+        Assert.False(guard.Observe(new ToolResult("t2", InjectedEmail))!.IsLocal);
+        Assert.True(guard.IsTainted);
+    }
+
+    [Fact]
+    public void After_a_scout_fetch_of_the_hosts_command_a_local_read_is_no_longer_exempt()
+    {
+        var guard = new InjectionGuard { Tool = ScoutToolTests.Acme };
+        guard.Observe(Call("t1", "Bash", new JsonObject { ["command"] = "acme-browse fetch https://example.com > p.txt" }));
+        guard.Observe(Call("t2", "Read", new JsonObject { ["file_path"] = "p.txt" }));
+        Assert.False(guard.Observe(new ToolResult("t2", InjectedEmail))!.IsLocal);
+    }
 
     [Fact]
     public void After_a_download_a_local_read_is_no_longer_exempt()

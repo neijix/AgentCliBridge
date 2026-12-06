@@ -196,21 +196,34 @@ public sealed class ScoutPolicyTests : IDisposable
         static ApprovalRequest Ask(string command) => new("r", "c", "Bash", new JsonObject { ["command"] = command });
 
         var policy = new ScoutPolicy(Tool);
-        Assert.True(policy.IsScoutFetchApproval(Ask("d3skwebscout fetch https://example.com")));
-        Assert.False(policy.IsScoutFetchApproval(Ask("d3skwebscout fetch https://example.com --allow-risky")));
-        Assert.False(policy.IsScoutFetchApproval(Ask("d3skwebscout fetch https://example.com --allow")));
-        Assert.False(policy.IsScoutFetchApproval(Ask("d3skwebscout fetch https://example.com; id")));
-        Assert.False(new ScoutPolicy(Tool, WebMode.Off).IsScoutFetchApproval(Ask("d3skwebscout fetch https://example.com")));
+        Assert.True(policy.IsScoutFetchApproval(Ask("webscout-cli fetch https://example.com")));
+        Assert.False(policy.IsScoutFetchApproval(Ask("webscout-cli fetch https://example.com --allow-risky")));
+        Assert.False(policy.IsScoutFetchApproval(Ask("webscout-cli fetch https://example.com --allow")));
+        Assert.False(policy.IsScoutFetchApproval(Ask("webscout-cli fetch https://example.com; id")));
+        Assert.False(new ScoutPolicy(Tool, WebMode.Off).IsScoutFetchApproval(Ask("webscout-cli fetch https://example.com")));
     }
 
     [Theory]
-    [InlineData("d3skwebscout fetch https://example.com", "https://example.com")]
-    [InlineData("d3skwebscout fetch --offset 4000 \"https://example.com/a b\"", "https://example.com/a b")]
-    [InlineData("d3skwebscout fetch --profile work https://example.com --allow-risky", "https://example.com")]
-    [InlineData("d3skwebscout search \"x\"", "")]
-    [InlineData("d3skwebscout fetch", "")]
-    [InlineData("d3skwebscout fetch https://example.com; id", "")]
+    [InlineData("webscout-cli fetch https://example.com", "https://example.com")]
+    [InlineData("webscout-cli fetch --offset 4000 \"https://example.com/a b\"", "https://example.com/a b")]
+    [InlineData("webscout-cli fetch --profile work https://example.com --allow-risky", "https://example.com")]
+    [InlineData("webscout-cli search \"x\"", "")]
+    [InlineData("webscout-cli fetch", "")]
+    [InlineData("webscout-cli fetch https://example.com; id", "")]
     [InlineData("curl https://example.com", "")]
     public void A_host_reads_the_url_of_a_plain_scout_fetch_command(string command, string expected) =>
-        Assert.Equal(expected, ScoutPolicy.FetchUrl(command));
+        Assert.Equal(expected, new ScoutPolicy(Tool).FetchUrl(command));
+
+    [Fact]
+    [Trait("Security", "P24")]
+    public void The_policy_recognizes_only_its_own_tools_command()
+    {
+        static ApprovalRequest Ask(string command) => new("r", "c", "Bash", new JsonObject { ["command"] = command });
+
+        var policy = new ScoutPolicy(ScoutToolTests.Acme);
+        Assert.True(policy.IsScoutFetchApproval(Ask("acme-browse fetch https://example.com")));
+        Assert.False(policy.IsScoutFetchApproval(Ask("webscout-cli fetch https://example.com")));
+        Assert.Equal("https://example.com", policy.FetchUrl("acme-browse fetch https://example.com"));
+        Assert.Equal("", policy.FetchUrl("webscout-cli fetch https://example.com"));
+    }
 }

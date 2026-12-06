@@ -136,7 +136,7 @@ public sealed class ScoutPolicy
     public static bool IsEnforced(string flavor) => flavor == "claude";
 
     /// <summary>The url a plain scout fetch command (<c>&lt;command&gt; fetch [--offset N] &lt;url&gt;</c>) reads; "" when it is not one. For a host that shows the pages a turn read.</summary>
-    public static string FetchUrl(string command) => ScoutCalls.FetchUrl(command);
+    public string FetchUrl(string command) => ScoutCalls.FetchUrl(command, Tool);
 
     /// <summary>The installed checkout, looked up once.</summary>
     public string? Checkout()
@@ -151,7 +151,7 @@ public sealed class ScoutPolicy
 
     /// <summary>The runner may approve this itself: a Bash call that is exactly one plain scout fetch while the web is on.</summary>
     public bool IsScoutFetchApproval(ApprovalRequest request) =>
-        Mode != WebMode.Off && ScoutCalls.ShellCommand(request.Name, request.Arguments) is { } command && ScoutCalls.IsPlainFetch(command);
+        Mode != WebMode.Off && ScoutCalls.ShellCommand(request.Name, request.Arguments) is { } command && ScoutCalls.IsPlainFetch(command, Tool);
 
     /// <summary>
     /// What the CLI's environment needs for the scout, merged over <paramref name="extraEnv"/>: the shim folder first

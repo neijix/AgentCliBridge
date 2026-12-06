@@ -11,7 +11,7 @@ namespace D3sk.AgentCli.WebScout;
 public sealed partial record ScoutTool
 {
     /// <summary>A tool; every value is checked.</summary>
-    /// <param name="command">The scout's shell command (also the shim name and the shim's Python module default); <c>^[a-z0-9][a-z0-9._-]*$</c>.</param>
+    /// <param name="command">The scout's shell command (also the shim name and the shim's Python module default); <c>^[a-z0-9][a-z0-9._-]*$</c> without empty dot-separated labels, at most 63 characters.</param>
     /// <param name="displayName">How prompts and messages name the scout; no control character and no quote.</param>
     /// <param name="mcpServer">The leftover MCP server name whose <c>search</c> and <c>fetch</c> tools are denied; <c>^[a-z0-9][a-z0-9_-]*$</c> (Claude Code turns any other character of a server name into an underscore, so a dot would never match).</param>
     /// <param name="checkoutFolder">The checkout's folder name under the code roots; <c>^[A-Za-z0-9][A-Za-z0-9._-]*$</c>.</param>
@@ -30,7 +30,7 @@ public sealed partial record ScoutTool
         string socketEnv,
         string keychainEntry)
     {
-        Command = Check(command, Lower(), nameof(command));
+        Command = Check(command, CommandName(), nameof(command));
         DisplayName = CheckText(displayName, nameof(displayName));
         McpServer = Check(mcpServer, Mcp(), nameof(mcpServer));
         CheckoutFolder = Check(checkoutFolder, Folder(), nameof(checkoutFolder));
@@ -82,6 +82,10 @@ public sealed partial record ScoutTool
 
     [GeneratedRegex(@"^[a-z0-9][a-z0-9._-]*\z")]
     private static partial Regex Lower();
+
+    // Dot-separated non-empty labels, at most 63 characters: the command also forms a URI host (`<command>.local`).
+    [GeneratedRegex(@"^(?=.{1,63}\z)[a-z0-9][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)*\z")]
+    private static partial Regex CommandName();
 
     [GeneratedRegex(@"^[a-z0-9][a-z0-9_-]*\z")]
     private static partial Regex Mcp();

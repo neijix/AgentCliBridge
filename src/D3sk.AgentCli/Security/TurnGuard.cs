@@ -47,7 +47,7 @@ internal sealed class TurnGuard(
                     continue;
                 }
             }
-            recorder?.Observe(current);
+            var logged = recorder?.Observe(current) ?? false;
             var detection = guard?.Observe(current);
             if (activity || current is not (ThinkingDelta or ToolCall or ToolResult))
             {
@@ -57,9 +57,9 @@ internal sealed class TurnGuard(
             {
                 continue;
             }
-            if (recorder is not null && !(detection.Rules.Count == 1 && detection.Rules[0] == InjectionGuard.PageWithheldRule))
+            if (recorder is not null && !(logged && detection.Rules.Count == 1 && detection.Rules[0] == InjectionGuard.PageWithheldRule))
             {
-                detection = recorder.Detected(detection); // a withheld page is logged as page_withheld already
+                detection = recorder.Detected(detection); // a withheld page the recorder logged as page_withheld is not logged twice
             }
             if (activity)
             {
@@ -94,11 +94,11 @@ internal sealed class TurnGuard(
         {
             return false;
         }
-        if (ScoutCalls.IsPlainSearch(command) || ScoutCalls.IsPlainStatus(command) || scout?.IsScoutFetchApproval(approval) == true)
+        if (ScoutCalls.IsPlainSearch(command, scout?.Tool) || ScoutCalls.IsPlainStatus(command, scout?.Tool) || scout?.IsScoutFetchApproval(approval) == true)
         {
             return true;
         }
-        return ScoutCalls.PlainVerb(command) is null && !ScoutCalls.InvokesScout(command);
+        return ScoutCalls.PlainVerb(command, scout?.Tool) is null && !ScoutCalls.InvokesScout(command, scout?.Tool);
     }
 
     private bool StopsTurn(InjectionDetected detection)

@@ -14,24 +14,27 @@ public sealed class TurnRecorder
     private readonly Dictionary<string, ToolCall> _calls = [];
     private string _taintedBy = "";
 
+    /// <summary>The turn's web scout, set by the turn's arming; null reads no fetch call or url from a command.</summary>
+    internal ScoutTool? Tool { get; set; }
+
     internal TurnRecorder(SecurityLog log, string command, string model, string cwd)
     {
         _log = log;
         _context = [("command", command), ("model", model), ("cwd", cwd)];
     }
 
-    /// <summary>Remembers tool calls; records a scout <c>fetch</c> that came back withheld.</summary>
-    public void Observe(StreamEvent streamEvent)
+    /// <summary>Remembers tool calls; records a scout <c>fetch</c> that came back withheld. True when it recorded one.</summary>
+    public bool Observe(StreamEvent streamEvent)
     {
         if (streamEvent is ToolCall call)
         {
             _calls[call.CallId] = call;
-            return;
+            return false;
         }
         if (streamEvent is not ToolResult result || !_calls.TryGetValue(result.CallId, out var known)
-            || !ScoutCalls.IsFetchCall(known.Name, known.Arguments))
+            || !ScoutCalls.IsFetchCall(known.Name, known.Arguments, Tool))
         {
-            return;
+            return false;
         }
         var page = WithheldPage.Parse(result.Output);
         if (page is null && result.Raw.Length > 0)
@@ -40,7 +43,7 @@ public sealed class TurnRecorder
         }
         if (page is null)
         {
-            return;
+            return false;
         }
         var fields = CallFields(result.CallId);
         var entry = Entry(fields, SecurityLog.PageWithheldKind);
@@ -48,6 +51,7 @@ public sealed class TurnRecorder
         entry["rules"] = new JsonArray($"injection_risk:{page.Risk}");
         entry["excerpt"] = string.Join('\n', page.Passages);
         _log.Record(entry);
+        return true;
     }
 
     /// <summary>Records a detection; the event again, with <c>DetailsUrl</c> when it was logged.</summary>
@@ -100,7 +104,7 @@ public sealed class TurnRecorder
         var url = SecurityText.FirstString(arguments, SecurityText.UrlKeys);
         if (url.Length == 0 && arguments is JsonObject obj)
         {
-            url = ScoutCalls.FetchUrl(obj["command"] is JsonValue c && c.TryGetValue<string>(out var s) ? s : "");
+            url = ScoutCalls.FetchUrl(obj["command"] is JsonValue c && c.TryGetValue<string>(out var s) ? s : "", Tool);
         }
         return new JsonObject
         {

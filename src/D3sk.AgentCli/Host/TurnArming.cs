@@ -26,6 +26,8 @@ internal static class TurnArming
         var live = LiveTurn.For(r.Input, flavor);
         var isLive = live is not null;
 
+        GiveTool(guard, recorder, scout?.Tool ?? r.ScoutTool);
+
         var enforced = ScoutPolicy.IsEnforced(flavor);
         var armed = WithWebArgs(r, flavor, enforced, scout, isLive);
         if (!enforced)
@@ -40,6 +42,19 @@ internal static class TurnArming
             ? null
             : new TurnGuard(guard, scout, recorder, live?.Input, isLive, r.Activity);
         return new ArmedTurn(armed with { Activity = r.Activity || guard is not null || recorder is not null }, watch, live);
+    }
+
+    // The armed policy's tool, else the host's: it overrides what a host-given guard or recorder carried.
+    private static void GiveTool(InjectionGuard? guard, TurnRecorder? recorder, ScoutTool? tool)
+    {
+        if (guard is not null)
+        {
+            guard.Tool = tool;
+        }
+        if (recorder is not null)
+        {
+            recorder.Tool = tool;
+        }
     }
 
     // The scout's arguments, briefing and PATH; without a scout a Claude turn still has no web (fail closed).

@@ -83,7 +83,7 @@ public sealed record AgentTurnRequest
     public TurnInput? Input { get; init; }
 
     /// <summary>
-    /// The prompt-injection defense for this turn, one instance per turn; null with <see cref="NoGuard"/> false
+    /// The prompt-injection defense for this turn, one instance per turn (arming sets its scout tool, overwriting any it had); null with <see cref="NoGuard"/> false
     /// is a default <see cref="InjectionGuard"/>. It appends its policy to the system text and needs the tool events.
     /// </summary>
     public InjectionGuard? Guard { get; init; }

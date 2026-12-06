@@ -6,13 +6,12 @@ namespace D3sk.AgentCli.WebScout;
 
 /// <summary>
 /// The one recognizer of a web-scout call among tool calls, shared by the turn policy and the security layer:
-/// the shell command <c>d3skwebscout search|status|fetch</c> (or a leftover MCP server of that name).
+/// the shell command <c>&lt;command&gt; search|status|fetch</c> (or a leftover MCP server) of the host's <see cref="ScoutTool"/>.
+/// With no tool nothing is recognized as a plain scout call; only the name-independent checks remain.
 /// Recognition only; the scout client lives elsewhere.
 /// </summary>
 internal static partial class ScoutCalls
 {
-    private const string Command = "d3skwebscout";
-    private const string McpFetch = "mcp__d3skwebscout__fetch";
     private const string ShellTool = "Bash";
     private const string PunctuationChars = "();<>|&";
     private const string RiskyOption = "--allow-risky";
@@ -22,38 +21,51 @@ internal static partial class ScoutCalls
     internal static string? ShellCommand(string name, JsonNode? arguments) =>
         name == ShellTool && arguments is JsonObject obj && obj["command"] is JsonValue v && v.TryGetValue<string>(out var c) ? c : null;
 
-    /// <summary>True when the command text names the scout or its <c>--allow-risky</c> option, quotes and backslashes removed.</summary>
-    internal static bool InvokesScout(string command)
+    /// <summary>
+    /// True when the command text names a scout (the generic word <c>webscout</c> or the host's command) or the
+    /// <c>--allow-risky</c> option, quotes and backslashes removed.
+    /// </summary>
+    internal static bool InvokesScout(string command, ScoutTool? tool)
     {
         var text = Quoting().Replace(command, "").ToLowerInvariant();
-        return text.Contains("webscout", StringComparison.Ordinal) || text.Contains(RiskyOption[2..], StringComparison.Ordinal);
+        return text.Contains("webscout", StringComparison.Ordinal) || text.Contains(RiskyOption[2..], StringComparison.Ordinal)
+            || (tool is not null && text.Contains(tool.Command, StringComparison.Ordinal));
     }
 
     /// <summary>A tool call that reads a page through the scout (shell form, or a leftover MCP server).</summary>
-    internal static bool IsFetchCall(string name, JsonNode? arguments)
+    internal static bool IsFetchCall(string name, JsonNode? arguments, ScoutTool? tool)
     {
-        if (name == McpFetch)
+        if (tool is null)
+        {
+            return false;
+        }
+        if (name == $"mcp__{tool.McpServer}__fetch")
         {
             return true;
         }
-        var words = Words(ShellCommand(name, arguments) ?? "");
+        var words = Words(ShellCommand(name, arguments) ?? "", tool);
         return words is { Count: >= 2 } && words[1] == "fetch";
     }
 
+    /// <summary>A leftover MCP <c>fetch</c> tool of any server whose name holds <c>webscout</c>; needs no tool.</summary>
+    internal static bool IsGenericMcpFetch(string name) =>
+        name.StartsWith("mcp__", StringComparison.Ordinal) && name.EndsWith("__fetch", StringComparison.Ordinal)
+        && name.Contains("webscout", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>The subcommand of exactly one plain scout call; null when the command is not one.</summary>
-    internal static string? PlainVerb(string command) => Words(command) is { Count: >= 2 } words ? words[1] : null;
+    internal static string? PlainVerb(string command, ScoutTool? tool) => Words(command, tool) is { Count: >= 2 } words ? words[1] : null;
 
-    /// <summary>Exactly one plain <c>d3skwebscout search …</c> without <c>--allow-risky</c>.</summary>
-    internal static bool IsPlainSearch(string command) => IsPlain(command, "search", 2);
+    /// <summary>Exactly one plain <c>&lt;command&gt; search …</c> without <c>--allow-risky</c>.</summary>
+    internal static bool IsPlainSearch(string command, ScoutTool? tool) => IsPlain(command, tool, "search", 2);
 
-    /// <summary>Exactly one plain <c>d3skwebscout status</c> without <c>--allow-risky</c>.</summary>
-    internal static bool IsPlainStatus(string command) => IsPlain(command, "status", 2);
+    /// <summary>Exactly one plain <c>&lt;command&gt; status</c> without <c>--allow-risky</c>.</summary>
+    internal static bool IsPlainStatus(string command, ScoutTool? tool) => IsPlain(command, tool, "status", 2);
 
-    /// <summary>Exactly one plain <c>d3skwebscout fetch &lt;url&gt;</c> without <c>--allow-risky</c>.</summary>
-    internal static bool IsPlainFetch(string command) => IsPlain(command, "fetch", 3);
+    /// <summary>Exactly one plain <c>&lt;command&gt; fetch &lt;url&gt;</c> without <c>--allow-risky</c>.</summary>
+    internal static bool IsPlainFetch(string command, ScoutTool? tool) => IsPlain(command, tool, "fetch", 3);
 
-    private static bool IsPlain(string command, string verb, int minimum) =>
-        Words(command) is { } words && words.Count >= minimum && words[1] == verb && !words.Skip(2).Any(IsRiskyOption);
+    private static bool IsPlain(string command, ScoutTool? tool, string verb, int minimum) =>
+        Words(command, tool) is { } words && words.Count >= minimum && words[1] == verb && !words.Skip(2).Any(IsRiskyOption);
 
     // argparse takes any unambiguous prefix (--allow) and --allow-risky=...
     private static bool IsRiskyOption(string word)
@@ -63,9 +75,9 @@ internal static partial class ScoutCalls
     }
 
     /// <summary>The url a plain scout fetch command reads; "" when it is not one.</summary>
-    internal static string FetchUrl(string command)
+    internal static string FetchUrl(string command, ScoutTool? tool)
     {
-        var words = Words(command);
+        var words = Words(command, tool);
         if (words is not { Count: >= 3 } || words[1] != "fetch")
         {
             return "";
@@ -90,14 +102,14 @@ internal static partial class ScoutCalls
     }
 
     /// <summary>The words of a command that is one plain scout call; null otherwise (no <c>$</c>, backtick, line break, shell operator).</summary>
-    internal static List<string>? Words(string command)
+    internal static List<string>? Words(string command, ScoutTool? tool)
     {
-        if (command.IndexOfAny(['$', '`', '\n', '\r']) >= 0)
+        if (tool is null || command.IndexOfAny(['$', '`', '\n', '\r']) >= 0)
         {
             return null;
         }
         var words = Split(command);
-        if (words is null || words.Count == 0 || words[0] != Command)
+        if (words is null || words.Count == 0 || words[0] != tool.Command)
         {
             return null;
         }

@@ -40,7 +40,7 @@ internal static class LocalReads
     private static readonly HashSet<string> Downloaders = new(StringComparer.Ordinal)
     {
         "curl", "wget", "aria2c", "gh", "http", "https", "xh", "lynx", "w3m", "links", "ftp", "sftp", "scp", "rsync", "ssh", "nc", "ncat",
-        "socat", "d3skwebscout", "Invoke-WebRequest", "Invoke-RestMethod", "iwr", "irm",
+        "socat", "Invoke-WebRequest", "Invoke-RestMethod", "iwr", "irm",
     };
 
     private static readonly HashSet<string> Wrappers = new(StringComparer.Ordinal)
@@ -64,16 +64,19 @@ internal static class LocalReads
     internal static bool IsLocal(ToolCall call) =>
         FileTools.Contains(call.Name) || (ShellLine(call) is { } command && IsLocalCommand(command));
 
-    /// <summary>True when the call may have saved outside content on disk: a scout fetch, or a downloader run by a shell line.</summary>
-    internal static bool MayDownload(ToolCall call)
+    /// <summary>
+    /// True when the call may have saved outside content on disk: a scout fetch, or a downloader run by a shell line.
+    /// The host's scout command (<paramref name="tool"/>, when there is one) counts as a downloader.
+    /// </summary>
+    internal static bool MayDownload(ToolCall call, ScoutTool? tool)
     {
-        if (ScoutCalls.IsFetchCall(call.Name, call.Arguments))
+        if (ScoutCalls.IsFetchCall(call.Name, call.Arguments, tool))
         {
             return true;
         }
         if (ShellLine(call) is { } command)
         {
-            return RunsDownloader(command, depth: 0);
+            return RunsDownloader(command, tool, depth: 0);
         }
         return ShellTools.Contains(call.Name); // a shell call whose command we cannot read
     }
@@ -84,20 +87,22 @@ internal static class LocalReads
         && Segments(command, out var isPlain) is { } segments && isPlain && segments.All(IsLocalSegment);
 
     /// <summary>A downloader in command position (after assignments and wrappers such as <c>sudo</c> or <c>xargs</c>), or in a <c>sh -c</c> script.</summary>
-    private static bool RunsDownloader(string command, int depth)
+    private static bool RunsDownloader(string command, ScoutTool? tool, int depth)
     {
         if (depth > 3 || IsNetworkPath(command) || Segments(command.Replace('`', ';'), out _) is not { } segments)
         {
             return true;
         }
-        if ((command.Contains('$') || command.Contains('`')) && segments.SelectMany(w => w).Any(w => Downloaders.Contains(Path.GetFileName(w.TrimStart('$', '(', '`')))))
+        if ((command.Contains('$') || command.Contains('`')) && segments.SelectMany(w => w).Any(w => IsDownloader(Path.GetFileName(w.TrimStart('$', '(', '`')), tool)))
         {
             return true; // `$(which curl) -so p URL`: the program is named only inside the substitution
         }
-        return segments.Any(segment => SegmentRunsDownloader(segment, depth));
+        return segments.Any(segment => SegmentRunsDownloader(segment, tool, depth));
     }
 
-    private static bool SegmentRunsDownloader(List<string> segment, int depth)
+    private static bool IsDownloader(string name, ScoutTool? tool) => Downloaders.Contains(name) || name.Contains("webscout", StringComparison.OrdinalIgnoreCase) || (tool is not null && name == tool.Command);
+
+    private static bool SegmentRunsDownloader(List<string> segment, ScoutTool? tool, int depth)
     {
         var i = CommandIndex(segment);
         if (i == segment.Count)
@@ -106,12 +111,12 @@ internal static class LocalReads
         }
         var name = Path.GetFileName(segment[i]);
         var rest = segment.Skip(i + 1).ToList();
-        if (Downloaders.Contains(name) || (name == "git" && GitSubcommand(rest) is { } sub && GitDownloads.Contains(sub)))
+        if (IsDownloader(name, tool) || (name == "git" && GitSubcommand(rest) is { } sub && GitDownloads.Contains(sub)))
         {
             return true;
         }
         var script = rest.SkipWhile(a => !(a.StartsWith('-') && !a.StartsWith("--", StringComparison.Ordinal) && a.Contains('c'))).Skip(1).FirstOrDefault();
-        return Shells.Contains(name) && script is not null && RunsDownloader(script, depth + 1);
+        return Shells.Contains(name) && script is not null && RunsDownloader(script, tool, depth + 1);
     }
 
     /// <summary>Index of the program word, past assignments, wrappers and their options.</summary>
