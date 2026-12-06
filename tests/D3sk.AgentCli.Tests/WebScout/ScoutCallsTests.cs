@@ -4,23 +4,28 @@ namespace D3sk.AgentCli.Tests.WebScout;
 
 public sealed class ScoutCallsTests
 {
-    private static readonly ScoutTool Short = ScoutToolTests.Build(command: "s", module: "s_cli");
+    [Theory]
+    [Trait("Security", "P24")]
+    [InlineData("acme-browse fetch --allow u")]
+    [InlineData("echo $(acme-browse fetch --allow u)")]
+    [InlineData("echo `acme-browse fetch --allow u`")]
+    [InlineData("bash -c \"acme-browse fetch --allow u\"")]
+    [InlineData("bash -c 'acme-browse fetch --allow u'")]
+    [InlineData("x;acme-browse fetch u")]
+    [InlineData("x\tacme-browse fetch u")]
+    [InlineData("x\nacme-browse fetch u")]
+    [InlineData("/usr/local/bin/acme-browse search q")]
+    [InlineData("ACME-BROWSE status")]
+    public void The_hosts_command_is_recognized_anywhere_in_the_line(string command) =>
+        Assert.True(ScoutCalls.InvokesScout(command, ScoutToolTests.Acme));
 
     [Theory]
     [Trait("Security", "P24")]
-    [InlineData("s fetch https://example.com", true)]
-    [InlineData("cd x && s fetch https://example.com", true)]
-    [InlineData("x;s status", true)]
-    [InlineData("x|s status", true)]
-    [InlineData("/usr/local/bin/s search q", true)]
-    [InlineData("(s status)", true)]
-    [InlineData("s", true)]
-    [InlineData("ls --all", false)]
-    [InlineData("cat notes.txt", false)]
-    [InlineData("ls -la && echo done", false)]
-    [InlineData("grep -rn needle src", false)]
-    public void A_short_scout_command_is_recognized_as_a_word_not_a_substring(string command, bool expected) =>
-        Assert.Equal(expected, ScoutCalls.InvokesScout(command, Short));
+    [InlineData("ls --all")]
+    [InlineData("cat notes.txt")]
+    [InlineData("grep -rn needle src")]
+    public void An_ordinary_command_is_not_a_scout_call(string command) =>
+        Assert.False(ScoutCalls.InvokesScout(command, ScoutToolTests.Acme));
 
     [Fact]
     [Trait("Security", "P24")]

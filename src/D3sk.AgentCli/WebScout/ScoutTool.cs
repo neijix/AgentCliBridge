@@ -6,12 +6,14 @@ namespace D3sk.AgentCli.WebScout;
 /// <summary>
 /// The web scout a host brings: every name the library needs to find it, brief the agent about it and
 /// recognize its calls. The library names no scout of its own; building one validates each value, since they
-/// end up in permission rules, a launcher shim and a settings document.
+/// end up in permission rules, a launcher shim and a settings document. The command is matched as a substring of a
+/// shell line (fail closed), so it must be at least 3 characters; even then it also matches inside a longer word of
+/// another command, an accepted limitation.
 /// </summary>
 public sealed partial record ScoutTool
 {
     /// <summary>A tool; every value is checked.</summary>
-    /// <param name="command">The scout's shell command (also the shim name and the shim's Python module default); <c>^[a-z0-9][a-z0-9._-]*$</c> without empty dot-separated labels, at most 63 characters.</param>
+    /// <param name="command">The scout's shell command (also the shim name and the shim's Python module default); <c>^[a-z0-9][a-z0-9._-]*$</c> without empty dot-separated labels, 3 to 63 characters.</param>
     /// <param name="displayName">How prompts and messages name the scout; no control character and no quote.</param>
     /// <param name="mcpServer">The leftover MCP server name whose <c>search</c> and <c>fetch</c> tools are denied; <c>^[a-z0-9][a-z0-9_-]*$</c> (Claude Code turns any other character of a server name into an underscore, so a dot would never match).</param>
     /// <param name="checkoutFolder">The checkout's folder name under the code roots; <c>^[A-Za-z0-9][A-Za-z0-9._-]*$</c>.</param>
@@ -84,7 +86,7 @@ public sealed partial record ScoutTool
     private static partial Regex Lower();
 
     // Dot-separated non-empty labels, at most 63 characters: the command also forms a URI host (`<command>.local`).
-    [GeneratedRegex(@"^(?=.{1,63}\z)[a-z0-9][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)*\z")]
+    [GeneratedRegex(@"^(?=.{3,63}\z)[a-z0-9][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)*\z")]
     private static partial Regex CommandName();
 
     [GeneratedRegex(@"^[a-z0-9][a-z0-9_-]*\z")]

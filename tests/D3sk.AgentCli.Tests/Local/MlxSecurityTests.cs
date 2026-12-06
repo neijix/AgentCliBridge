@@ -184,6 +184,8 @@ public class MlxSecurityTests
     [InlineData("a\"b")]
     [InlineData("a`b")]
     [InlineData("a\b")]
+    [InlineData("a\\b")]
+    [InlineData("a'b")]
     [InlineData("a\nb")]
     public void A_keychain_entry_server_name_or_setup_command_with_a_quote_or_control_character_is_refused(string bad)
     {

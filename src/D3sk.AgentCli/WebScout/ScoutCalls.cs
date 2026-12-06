@@ -23,19 +23,15 @@ internal static partial class ScoutCalls
 
     /// <summary>
     /// True when the command text names a scout (the generic word <c>webscout</c> or the host's command) or the
-    /// <c>--allow-risky</c> option, quotes and backslashes removed.
+    /// <c>--allow-risky</c> option, quotes and backslashes removed. The host's command is matched anywhere in the
+    /// text (fail closed), so it also hits inside a longer word.
     /// </summary>
     internal static bool InvokesScout(string command, ScoutTool? tool)
     {
         var text = Quoting().Replace(command, "").ToLowerInvariant();
         return text.Contains("webscout", StringComparison.Ordinal) || text.Contains(RiskyOption[2..], StringComparison.Ordinal)
-            || (tool is not null && CommandWord(tool.Command).IsMatch(text));
+            || (tool is not null && text.Contains(tool.Command, StringComparison.Ordinal));
     }
-
-    // The command as a word: at the start, or after whitespace, `/` or a separator; then whitespace, a separator or the end.
-    // A short command (`s`) is not found inside `ls --all`.
-    private static Regex CommandWord(string command) =>
-        new($"(?:^|[\\s/;|&(]){Regex.Escape(command)}(?:$|[\\s;|&)<>])", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
 
     /// <summary>A tool call that reads a page through the scout (shell form, or a leftover MCP server).</summary>
     internal static bool IsFetchCall(string name, JsonNode? arguments, ScoutTool? tool)

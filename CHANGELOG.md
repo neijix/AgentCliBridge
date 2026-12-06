@@ -28,7 +28,7 @@ scout and of its local model server. A host that passed nothing before must now 
 ### Changed
 - `ScoutPolicy`'s constructor takes a `ScoutTool` (first parameter). Its shim, allow/ask/deny rules, Off-mode MCP
   denials (`mcp__<server>__search|fetch`) and briefings come from the tool. The allow rules are added only when a
-  checkout is found (no checkout, no web), and the risky-fetch denials also match the host's command as a word (at the start, after a path slash, a space or `;`, `|`, `&`), so a short command does not match `ls --all`.
+  checkout is found (no checkout, no web), and the risky-fetch denials and the security layer match the host's command anywhere in the line (fail closed: `$(cmd …)`, backticks, `bash -c "cmd …"`, any separator). The command must be at least 3 characters (`ArgumentException` otherwise); a longer command can still match inside another word, an accepted limitation.
 - `ScoutPolicy.FetchUrl(command)` is an instance member (it reads the policy's tool); it was static.
 - `ScoutLocator.DefaultCandidates`, `FindCheckout` and `Locate` take the `ScoutTool` as first parameter.
 - `WebScoutClient`'s constructor takes the `ScoutTool` after the endpoint; the request's `Host` label is `<command>.local`.
@@ -39,6 +39,7 @@ scout and of its local model server. A host that passed nothing before must now 
 - Without a tool (no `ScoutTool`, no `WebScout`, `NoWebScout` false) no scout is armed, but a Claude turn still
   denies the native `WebSearch` and `WebFetch`; `NoWebScout = true` behaves as before. The name-independent checks
   (the generic `webscout` word, `--allow-risky`, downloaders) stay on, and the host's scout command is recognized too.
+- Used directly (not through an armed turn), `InjectionGuard` and `TurnRecorder` only run the name-independent checks for the host's scout; arming sets it.
 - The chat page, XML docs and messages say "the web scout" and "the local model server".
 
 ### Removed
@@ -46,7 +47,6 @@ scout and of its local model server. A host that passed nothing before must now 
 - `ScoutLocator.CheckoutName`, `Module` and `SocketEnv`: they come from the `ScoutTool`.
 - `ScoutPolicy.Command`: use `ScoutPolicy.Tool.Command`.
 - `MlxOptions.KeychainEntry` and `KeychainAccount` constants and the default socket path: the host gives them. The host's `KeySource` owns the keychain account entirely; there is no replacement member for `KeychainAccount`.
-- Used directly (not through an armed turn), `InjectionGuard` and `TurnRecorder` only run the name-independent checks for the host's scout: their `Tool` is set by arming.
 
 
 ## [dotnet-v0.9.0] — 2026-12-02

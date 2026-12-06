@@ -79,12 +79,9 @@ public sealed class ScoutPolicyTests : IDisposable
         var args = new ScoutPolicy(ScoutToolTests.Acme, candidates: [Checkout(ScoutToolTests.Acme)]).CliArgs("claude", isLive: false);
 
         var denied = Value(args, "--disallowedTools").Split(',');
-        Assert.Contains("Bash(acme-browse *--a*)", denied);
-        Assert.Contains("Bash(*/acme-browse *--a*)", denied);
-        Assert.Contains("Bash(* acme-browse *--a*)", denied);
-        Assert.Contains("Bash(*;acme-browse *--a*)", denied);
+        Assert.Contains("Bash(*acme-browse *--a*)", denied);
         Assert.Equal(["Bash(acme-browse search:*)", "Bash(acme-browse status:*)", "Bash(acme-browse fetch:*)"], Value(args, "--allowedTools").Split(','));
-        Assert.DoesNotContain("Bash(acme-browse *--a*)", Value(new ScoutPolicy(Tool).CliArgs("claude", isLive: false), "--disallowedTools"));
+        Assert.DoesNotContain("Bash(*acme-browse *--a*)", Value(new ScoutPolicy(Tool).CliArgs("claude", isLive: false), "--disallowedTools"));
     }
 
     [Fact]
@@ -102,21 +99,27 @@ public sealed class ScoutPolicyTests : IDisposable
         Assert.Contains("Bash(python search:*)", Value(installed, "--allowedTools"));
     }
 
-    [Fact]
+    [Theory]
     [Trait("Security", "P24")]
-    public void The_hosts_risky_fetch_denial_matches_the_command_as_a_word_so_a_short_command_spares_other_tools()
+    [InlineData("acme-browse fetch --allow u")]
+    [InlineData("echo $(acme-browse fetch --allow u)")]
+    [InlineData("echo `acme-browse fetch --allow u`")]
+    [InlineData("bash -c \"acme-browse fetch --allow u\"")]
+    [InlineData("x\tacme-browse fetch --allow u")]
+    [InlineData("x\nacme-browse fetch --allow u")]
+    [InlineData("cd x&&/opt/acme-browse fetch --a u")]
+    public void The_hosts_risky_fetch_denial_matches_the_command_anywhere_in_the_line(string line)
     {
-        var s = ScoutToolTests.Build(command: "s", module: "s_cli");
-        var denied = Value(new ScoutPolicy(s, candidates: []).CliArgs("claude", isLive: false), "--disallowedTools").Split(',');
+        var args = new ScoutPolicy(ScoutToolTests.Acme, candidates: []).CliArgs("claude", isLive: false);
+        var rules = Value(args, "--disallowedTools").Split(',').Where(r => r.StartsWith("Bash(", StringComparison.Ordinal)).Select(r => r[5..^1]);
 
-        Assert.Contains("Bash(s *--a*)", denied); // starts the line
-        Assert.Contains("Bash(*/s *--a*)", denied); // a path
-        Assert.Contains("Bash(* s *--a*)", denied); // after a space (`cd x && s fetch`)
-        Assert.Contains("Bash(*;s *--a*)", denied);
-        Assert.Contains("Bash(*|s *--a*)", denied);
-        Assert.Contains("Bash(*&s *--a*)", denied);
-        Assert.DoesNotContain(denied, rule => rule.StartsWith("Bash(*s ", StringComparison.Ordinal)); // `ls --all` is not the scout
+        Assert.Contains(rules, rule => GlobMatches(rule, line));
     }
+
+    // A Bash rule's `*` matches any run of characters, line breaks included.
+    private static bool GlobMatches(string pattern, string text) =>
+        System.Text.RegularExpressions.Regex.IsMatch(
+            text, "^" + System.Text.RegularExpressions.Regex.Escape(pattern).Replace("\\*", ".*") + "$", System.Text.RegularExpressions.RegexOptions.Singleline);
 
     [Fact]
     public void The_briefings_carry_the_tools_command_and_display_name_in_every_mode()

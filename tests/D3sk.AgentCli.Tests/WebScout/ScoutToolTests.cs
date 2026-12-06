@@ -52,11 +52,21 @@ public sealed class ScoutToolTests
     public void A_command_longer_than_a_host_label_is_refused_and_every_accepted_one_forms_a_host()
     {
         Assert.Throws<ArgumentException>(() => Build(command: new string('a', 64)));
-        foreach (var command in new[] { "a", "a.b", "a-b_c.d9", new string('a', 63) })
+        foreach (var command in new[] { "abc", "a.b", "a-b_c.d9", new string('a', 63) })
         {
             Assert.True(Uri.TryCreate($"http://{Build(command: command).Command}.local", UriKind.Absolute, out _), command);
         }
     }
+
+    [Theory]
+    [Trait("Security", "P24")]
+    [InlineData("s")]
+    [InlineData("go")]
+    public void A_command_under_three_characters_is_refused_so_a_substring_match_spares_ordinary_commands(string bad) =>
+        Assert.Throws<ArgumentException>(() => Build(command: bad));
+
+    [Fact]
+    public void A_three_character_command_is_accepted() => Assert.Equal("abc", Build(command: "abc").Command);
 
     [Theory]
     [Trait("Security", "P24")]

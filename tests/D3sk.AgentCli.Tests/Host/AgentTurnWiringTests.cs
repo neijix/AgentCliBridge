@@ -309,7 +309,7 @@ public sealed class AgentTurnWiringTests : IDisposable
         var argv = File.ReadAllText(File_("argv.txt"));
         Assert.Contains("--disallowedTools WebSearch,WebFetch", argv);
         Assert.DoesNotContain("Bash(acme-browse search:*)", argv); // no checkout here: no allow rule
-        Assert.Contains("Bash(acme-browse *--a*)", argv);
+        Assert.Contains("Bash(*acme-browse *--a*)", argv);
     }
 
     /// <summary>Runs a live turn that asks for each command in turn; the host denies every approval that reaches it; returns the commands that reached the host.</summary>
@@ -436,7 +436,7 @@ public sealed class AgentTurnWiringTests : IDisposable
         Assert.Contains("--disallowedTools", armed.Request.CliArgs);
         // No checkout in this tree: the tool's rules stay out of the allow list (no checkout, no web), its denial stays.
         Assert.DoesNotContain("Bash(acme-browse search:*)", string.Join(' ', armed.Request.CliArgs));
-        Assert.Contains("Bash(acme-browse *--a*)", string.Join(' ', armed.Request.CliArgs));
+        Assert.Contains("Bash(*acme-browse *--a*)", string.Join(' ', armed.Request.CliArgs));
         Assert.Contains("Example Scout", armed.Request.SystemText);
         Assert.Contains("`acme-browse search", armed.Request.SystemText);
     }

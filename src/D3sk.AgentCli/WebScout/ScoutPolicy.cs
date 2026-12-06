@@ -112,13 +112,10 @@ public sealed class ScoutPolicy
 
     private string AskSettings => "{\"permissions\":{\"ask\":[\"" + SearchRule + "\",\"" + StatusRule + "\",\"" + FetchRule + "\"]}}";
 
-    // The generic denials plus the host's own command, so a command that does not say "webscout" is covered too.
+    // The generic denials plus the host's own command anywhere in the line (`$(cmd ...)`, backticks, `bash -c "cmd ..."`,
+    // a tab or newline before it): a substring match fails closed, which is why a command is at least 3 characters.
     private IEnumerable<string> RiskyFetchDenials =>
-    [.. GenericRiskyFetchDenials, .. CommandDenials(Tool.Command)];
-
-    // The command as a word: first on the line, a path, or after a space or a separator; `ls --all` is not a short command `s`.
-    private static IEnumerable<string> CommandDenials(string command) =>
-        [$"Bash({command} *--a*)", .. new[] { "/", " ", ";", "|", "&" }.Select(before => $"Bash(*{before}{command} *--a*)")];
+    [.. GenericRiskyFetchDenials, $"Bash(*{Tool.Command} *--a*)"];
 
     private static string ScoutBriefing(ScoutTool tool) =>
         $"Web access goes through {tool.DisplayName} only, a shell command that prints JSON: search with `{tool.Command} search \"<query>\"` and read pages with "
