@@ -85,7 +85,7 @@ public sealed partial record ScoutTool
     [GeneratedRegex(@"^[a-z0-9][a-z0-9._-]*\z")]
     private static partial Regex Lower();
 
-    // Dot-separated non-empty labels, at most 63 characters: the command also forms a URI host (`<command>.local`).
+    // Dot-separated non-empty labels, 3 to 63 characters: the command also forms a URI host (`<command>.local`).
     [GeneratedRegex(@"^(?=.{3,63}\z)[a-z0-9][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)*\z")]
     private static partial Regex CommandName();
 

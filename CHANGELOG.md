@@ -15,7 +15,7 @@ scout and of its local model server. A host that passed nothing before must now 
   the `displayName` used in prompts and messages, the leftover `mcpServer` name, the `checkoutFolder` name, the Python
   `module`, the `folderEnv` and `socketEnv` variable names and the `keychainEntry` that holds the scout's key.
   It validates and throws `ArgumentException` otherwise: `command` is dot-separated non-empty labels of `[a-z0-9_-]`
-  starting with a letter or digit (at most 63 characters in all, it forms the `<command>.local` host label); `module`
+  starting with a letter or digit (3 to 63 characters in all, it forms the `<command>.local` host label); `module`
   matches `^[a-z0-9][a-z0-9._-]*$`; `mcpServer` matches `^[a-z0-9][a-z0-9_-]*$` (Claude Code turns any other character of a
   server name into an underscore); `checkoutFolder` matches `^[A-Za-z0-9][A-Za-z0-9._-]*$`; `folderEnv` and `socketEnv`
   match `^[A-Z][A-Z0-9_]*$`; `displayName` and `keychainEntry` are non-blank text with no control or format character
