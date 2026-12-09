@@ -91,11 +91,12 @@ public static class ChildTurn
         }
         finally
         {
-            command.LiveInput?.Close();
             if (interrupted)
             {
+                // First: a prompt the CLI never read keeps its write, and the input's lock, until the CLI is gone.
                 ProcessTree.Kill(process);
             }
+            command.LiveInput?.Close();
         }
 
         var (exitCode, stderrBytes) = await ReapAsync(process, stderr, deadline, interrupted, options).ConfigureAwait(false);
@@ -149,6 +150,11 @@ public static class ChildTurn
         }
     }
 
+    /// <remarks>
+    /// Nothing here waits on the CLI: a write longer than the pipe holds returns only once the CLI read it, and a CLI may write
+    /// more than its stdout pipe holds before it reads (Claude Code's SessionStart hook events), which only the stdout reader
+    /// that runs after this drains. So the text, and a live turn's prompt (<see cref="ChildInput.Bind"/>), go in on their own.
+    /// </remarks>
     private static void FeedStdin(Process process, ChildCommand command)
     {
         var stdin = process.StandardInput.BaseStream;
@@ -157,14 +163,31 @@ public static class ChildTurn
             live.Bind(stdin);
             return;
         }
-        try
+        if (command.StdinText is not { } text)
         {
-            if (command.StdinText is { } text)
+            CloseStdin(stdin); // end of input: a CLI reading stdin never blocks on our open pipe
+            return;
+        }
+        _ = Task.Run(() =>
+        {
+            try
             {
                 stdin.Write(new UTF8Encoding(false).GetBytes(text)); // a lone surrogate becomes "?"-like U+FFFD
                 stdin.Flush();
             }
-            stdin.Dispose(); // end of input: a CLI reading stdin never blocks on our open pipe
+            catch (Exception e) when (e is IOException or ObjectDisposedException)
+            {
+                // the CLI closed stdin first, or was stopped before it read it all
+            }
+            CloseStdin(stdin);
+        });
+    }
+
+    private static void CloseStdin(Stream stdin)
+    {
+        try
+        {
+            stdin.Dispose();
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException)
         {

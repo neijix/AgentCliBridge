@@ -11,7 +11,7 @@ public sealed class ChildInput
 {
     private readonly object _gate = new();
     private Stream? _stream;
-    private bool _closed;
+    private volatile bool _closed;
     private Action? _onBound;
 
     /// <summary>Writes one JSON object and a newline; false when the child is gone or the turn ended.</summary>
@@ -55,6 +55,10 @@ public sealed class ChildInput
         hook();
     }
 
+    /// <summary>
+    /// Binds the child's stdin; the waiting hook runs on its own, never on the runner's thread: its write (the prompt) returns
+    /// only once the CLI read it, and the CLI may first wait on the stdout the runner drains after this returns.
+    /// </summary>
     internal void Bind(Stream stream)
     {
         Action? hook;
@@ -64,22 +68,49 @@ public sealed class ChildInput
             hook = _onBound;
             _onBound = null;
         }
-        hook?.Invoke();
+        if (hook is not null)
+        {
+            _ = Task.Run(hook);
+        }
     }
 
+    /// <summary>
+    /// Ends the input and never waits: a write the CLI is not reading holds the lock until the CLI reads or dies, so the
+    /// stream is then closed once that write returns (the runner kills a CLI that outlives its turn).
+    /// </summary>
     internal void Close()
     {
-        lock (_gate)
+        _closed = true;
+        if (Monitor.TryEnter(_gate))
         {
-            _closed = true;
             try
             {
-                _stream?.Dispose();
+                DisposeStream();
             }
-            catch (Exception e) when (e is IOException or ObjectDisposedException)
+            finally
             {
-                // the child already closed its end
+                Monitor.Exit(_gate);
             }
+            return;
+        }
+        _ = Task.Run(() =>
+        {
+            lock (_gate)
+            {
+                DisposeStream();
+            }
+        });
+    }
+
+    private void DisposeStream()
+    {
+        try
+        {
+            _stream?.Dispose();
+        }
+        catch (Exception e) when (e is IOException or ObjectDisposedException)
+        {
+            // the child already closed its end
         }
     }
 }

@@ -5,6 +5,13 @@ with its own `v*` tags; this file does not cover it.
 
 ## [Unreleased]
 
+### Fixed
+- A turn no longer hangs when the CLI writes more than a pipe holds before it reads a prompt longer than a pipe holds
+  (Claude Code 2.1.340 writes its SessionStart hook events first; a resumed chat's prompt can be long). `ChildTurn` wrote
+  the live prompt (and `ChildCommand.StdinText`) on the path that drains stdout, so both sides waited forever, a later
+  message waited behind the prompt, and Stop could not end the CLI. The input is now written on its own, the tree is
+  killed before the input closes on Stop, and closing the input never waits on a pending write.
+
 ## [dotnet-v0.10.0] — 2026-12-06
 
 **Breaking for hosts.** The library no longer names any private tool: the host passes the names of its web
