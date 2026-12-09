@@ -109,7 +109,11 @@ public sealed class StdinBeforeStdoutTests : IDisposable
             }
         };
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Task.Run(run, Token()).WaitAsync(Bound, Token()));
-        Assert.False(input.Say("after the stop")); // the input closed with the turn
+        Assert.False(live.Stdin.WriteLine("after the stop")); // the runner closed the child's stdin with the turn
+
+        // What AgentTurn does when the turn ends: it returns even while the prompt's hook may still be on its way.
+        await Task.Run(live.Dispose, Token()).WaitAsync(Bound, Token());
+        Assert.False(input.Say("after the stop"));
     }
 
     private static CancellationToken Token() => TestContext.Current.CancellationToken;
