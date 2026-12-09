@@ -108,8 +108,13 @@ public class CliLoginsTests
         await logins.SubmitAsync("opencode", key, Ct);
         Assert.Equal([key + "\r\n"], host.Started[0].Written);
         host.Started[0].Print($"got {key}");
-        await Task.Delay(100, Ct);
+        // The login's reader takes the line on its own task: wait until it was read, never a fixed delay (a slow runner misses it).
         var status = await logins.StatusAsync("opencode", "/bin/opencode", Ct);
+        for (var waited = 0; !status.Output.Contains("got ", StringComparison.Ordinal) && waited < 10_000; waited += 20)
+        {
+            await Task.Delay(20, Ct);
+            status = await logins.StatusAsync("opencode", "/bin/opencode", Ct);
+        }
         Assert.True(status.SignedIn);
         Assert.DoesNotContain(key, status.Output);
         Assert.Contains("[redacted]", status.Output);
