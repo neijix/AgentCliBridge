@@ -86,14 +86,19 @@ public sealed class LoopbackGateway : IDisposable
         }
     }
 
-    private void Serve()
+    /// <remarks>
+    /// Async on purpose: on Windows a synchronous <see cref="HttpListener.GetContext"/> that begins while
+    /// <see cref="HttpListener.Stop"/> runs can block forever (6 of 160 loaded runs did), so a test hung at its end;
+    /// <see cref="HttpListener.GetContextAsync"/> is cancelled by the stop.
+    /// </remarks>
+    private async Task Serve()
     {
         while (_listener.IsListening)
         {
             HttpListenerContext ctx;
             try
             {
-                ctx = _listener.GetContext();
+                ctx = await _listener.GetContextAsync();
             }
             catch (Exception)
             {
@@ -165,15 +170,20 @@ public sealed class LoopbackGateway : IDisposable
                 }
             }
         }
+        var ended = false;
         try
         {
-            _loop.Wait(TimeSpan.FromSeconds(5));
+            ended = _loop.Wait(TimeSpan.FromSeconds(5));
         }
         catch (AggregateException)
         {
-            // the loop ends by its listener stopping; nothing else to observe
+            ended = true; // the loop ends by its listener stopping; nothing else to observe
         }
         CloseStopped(_listener);
+        if (!ended)
+        {
+            throw new TimeoutException("the gateway's serve loop did not end after its listener stopped");
+        }
     }
 
     /// <summary>

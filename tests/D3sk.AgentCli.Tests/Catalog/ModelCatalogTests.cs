@@ -464,12 +464,13 @@ public sealed class ModelCatalogTests : IDisposable
     {
         var seen = new List<(string Path, bool Credentials)>();
         var huge = false;
-        var loop = Task.Run(() =>
+        // Async on purpose: on Windows a synchronous GetContext that begins as Stop runs can block forever (see LoopbackGateway.Serve).
+        var loop = Task.Run(async () =>
         {
             while (server.IsListening)
             {
                 HttpListenerContext ctx;
-                try { ctx = server.GetContext(); } catch (Exception) { return; }
+                try { ctx = await server.GetContextAsync(); } catch (Exception) { return; }
                 var h = ctx.Request.Headers;
                 seen.Add((ctx.Request.Url!.PathAndQuery, h["Authorization"] is not null || h["x-api-key"] is not null || h["Cookie"] is not null));
                 try
