@@ -5,6 +5,8 @@ with its own `v*` tags; this file does not cover it.
 
 ## [Unreleased]
 
+## [dotnet-v0.10.1] — 2026-12-09
+
 ### Fixed
 - A turn no longer hangs when the CLI writes more than a pipe holds before it reads a prompt longer than a pipe holds
   (Claude Code 2.1.340 writes its SessionStart hook events first; a resumed chat's prompt can be long). `ChildTurn` wrote
