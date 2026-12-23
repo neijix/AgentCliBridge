@@ -5,6 +5,8 @@ with its own `v*` tags; this file does not cover it.
 
 ## [Unreleased]
 
+## [dotnet-v0.11.0] — 2026-12-23
+
 ### Added
 - Claude Code offers the newest model of each family it knows (`claude-opus-5-6` the day it ships), without a
   library release: `ModelCatalog.Refresh` takes `claudeConfig`, the path of Claude Code's own `.claude.json`
