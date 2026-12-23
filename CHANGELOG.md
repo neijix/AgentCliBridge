@@ -5,6 +5,13 @@ with its own `v*` tags; this file does not cover it.
 
 ## [Unreleased]
 
+### Added
+- Claude Code offers the newest model of each family it knows (`claude-opus-5-6` the day it ships), without a
+  library release: `ModelCatalog.Refresh` takes `claudeConfig`, the path of Claude Code's own `.claude.json`
+  (`ClaudeConfigModels.ConfigPath`), and reads the models that file names (`additionalModelCostsCache`,
+  `additionalModelOptionsCache`), newest per family, dated snapshots left out. They come after the curated list and the
+  ones it lacks are flagged new. Read only when there is no gateway, again after an hour or `Forget`; null reads nothing.
+
 ## [dotnet-v0.10.1] — 2026-12-09
 
 ### Fixed

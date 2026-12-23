@@ -43,7 +43,8 @@ public sealed record MergedModels(
 /// orders it, a listed model the curated list lacks is added and flagged new, a curated model the CLI
 /// does not list is dropped. A CLI that fails (offline, signed out) offers the last list it gave, kept
 /// on disk; one that never gave a list offers nothing. Claude Code, which cannot list, keeps its
-/// curated aliases, or offers what its company gateway lists.
+/// curated aliases, or offers what its company gateway lists; given its config file, it also offers the
+/// newest model of each family that file names (<see cref="ClaudeConfigModels"/>), after the curated ones.
 /// Results are cached per CLI (an hour; a failure five minutes; a gateway not up yet one minute).
 /// </summary>
 public sealed class ModelCatalog
@@ -80,6 +81,7 @@ public sealed class ModelCatalog
     private readonly Dictionary<string, IReadOnlyDictionary<string, string>> _labels = [];
     private readonly Dictionary<string, HashSet<string>> _toolless = [];
     private readonly Dictionary<string, string> _gateways = [];
+    private readonly Dictionary<string, (List<string> Ids, double ExpiresAt)> _claudeConfig = [];
     private static readonly IReadOnlyDictionary<string, string> NoHeaders = new Dictionary<string, string>();
     private Dictionary<string, List<string>>? _known;
 
@@ -129,23 +131,31 @@ public sealed class ModelCatalog
         _labels.Remove(command);
         _toolless.Remove(command);
         _gateways.Remove(command);
+        _claudeConfig.Remove(command);
     }
 
     /// <summary>
     /// Asks every CLI that can list its models and whose cached answer expired (blocking).
     /// <paramref name="claudeGateway"/> is the company gateway Claude Code talks to; its list stands for Claude Code's.
+    /// <paramref name="claudeConfig"/> is Claude Code's own config file (<see cref="ClaudeConfigModels.ConfigPath"/>),
+    /// read when there is no gateway; null reads nothing.
     /// </summary>
     public void Refresh(
         IEnumerable<CatalogAgent> agents,
         bool force = false,
         string? claudeGateway = null,
-        IReadOnlyDictionary<string, string>? claudeGatewayHeaders = null)
+        IReadOnlyDictionary<string, string>? claudeGatewayHeaders = null,
+        string? claudeConfig = null)
     {
         foreach (var agent in agents)
         {
             if (agent.Flavor == "claude" && agent.Command.Length > 0 && agent.BinaryFound)
             {
                 RefreshGateway(agent.Command, claudeGateway, claudeGatewayHeaders, force);
+                if (string.IsNullOrEmpty(claudeGateway) && claudeConfig is not null)
+                {
+                    ReadClaudeConfig(agent, claudeConfig, force);
+                }
                 continue;
             }
             if (agent.Command.Length == 0 || !ListArgs.TryGetValue(agent.Flavor, out var args) || !agent.BinaryFound)
@@ -230,6 +240,25 @@ public sealed class ModelCatalog
         }
         _listed[command] = (ids, 0);
         _prices[command] = prices;
+    }
+
+    /// <summary>Claude Code's config, read again once the hour is over; an empty read keeps the last one.</summary>
+    private void ReadClaudeConfig(CatalogAgent agent, string path, bool force)
+    {
+        var has = _claudeConfig.TryGetValue(agent.Command, out var cached);
+        if (has && !force && cached.ExpiresAt > _clock())
+        {
+            return;
+        }
+        var ids = ClaudeConfigModels.Read(path).ToList();
+        if (ids.Count == 0)
+        {
+            _claudeConfig[agent.Command] = (cached.Ids ?? [], _clock() + FailureTtl);
+            return;
+        }
+        _claudeConfig[agent.Command] = (ids, _clock() + ListTtl);
+        // The curated list is what was offered before: whatever the config adds to it is new.
+        RememberBaseline(agent.Command, agent.Models.ToList(), isCurated: true);
     }
 
     private void RefreshGateway(string command, string? baseUrl, IReadOnlyDictionary<string, string>? headers, bool force)
@@ -352,6 +381,11 @@ public sealed class ModelCatalog
         {
             Seed(agent.Command);
         }
+        if (agent.Flavor == "claude" && !_gateways.ContainsKey(agent.Command)
+            && _claudeConfig.TryGetValue(agent.Command, out var read) && read.Ids.Count > 0)
+        {
+            return MergeClaudeConfig(agent.Command, curated, read.Ids);
+        }
         var listed = _listed.TryGetValue(agent.Command, out var cached) ? cached.Ids : null;
         if (listed is null || listed.Count == 0)
         {
@@ -392,6 +426,14 @@ public sealed class ModelCatalog
     private static bool IsKept(string flavor, string model, HashSet<string> listed) =>
         ModelListParser.IsListed(flavor, model, listed)
         && (ModelListParser.KeepAlways.Contains(model) || ModelListParser.Offered(flavor, [model]).Count > 0);
+
+    private MergedModels MergeClaudeConfig(string command, List<string> curated, List<string> read)
+    {
+        var taken = new HashSet<string>(curated, StringComparer.Ordinal);
+        var added = read.Where(m => !taken.Contains(m)).ToList();
+        var baseline = new HashSet<string>(LoadKnown().GetValueOrDefault(command) ?? [], StringComparer.Ordinal);
+        return new MergedModels(curated.Concat(added).ToList(), added.Where(m => !baseline.Contains(m)).ToList());
+    }
 
     private MergedModels MergeGateway(string command, List<string> curated, List<string> listed)
     {
