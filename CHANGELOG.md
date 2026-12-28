@@ -5,6 +5,13 @@ with its own `v*` tags; this file does not cover it.
 
 ## [Unreleased]
 
+### Added
+- `LeaderboardCache` (public, `D3sk.AgentCli.Ranking`): fetches and caches the Artificial Analysis figures. With a
+  key from the host's callback it reads the data API (at most once per 30 minutes, sooner when the key changed or
+  `Expire` is called), else the public leaderboard page; the table is kept 6 hours in a file the host names, and a
+  failed or empty fetch keeps the last good one. `Latest` never waits on the network, `RefreshAsync` reads again.
+  The key is never stored or logged.
+
 ## [dotnet-v0.11.0] — 2026-12-23
 
 ### Added
