@@ -176,6 +176,7 @@ public sealed partial class ModelRanking
     public static MetricsTable ParseLeaderboard(string raw)
     {
         var families = new MetricsTable();
+        var defaulted = new HashSet<(string Family, string Effort)>();
         foreach (var item in FindEntries(raw ?? ""))
         {
             if (item.ValueKind != JsonValueKind.Object)
@@ -183,7 +184,7 @@ public sealed partial class ModelRanking
                 continue;
             }
 
-            var slug = (Str(item, "slug")).Trim().ToLowerInvariant();
+            var slug = SlugOf(item).Trim().ToLowerInvariant();
             var idx = Num(item, "intelligenceIndex") ?? Num(item, "intelligence_index")
                 ?? Nested(item, "evaluations", "artificial_analysis_intelligence_index");
             if (slug.Length == 0 || idx is null)
@@ -200,6 +201,7 @@ public sealed partial class ModelRanking
             }
 
             string family, effort;
+            var isStated = true;
             if (SlugEffortRe().Match(slug) is { Success: true } sm)
             {
                 family = slug[..sm.Index];
@@ -208,10 +210,12 @@ public sealed partial class ModelRanking
             else
             {
                 family = slug;
-                effort = LabelEffortRe().Match(label) is { Success: true } lm ? lm.Groups[1].Value.ToLowerInvariant() : "high";
+                var lm = LabelEffortRe().Match(label);
+                isStated = lm.Success;
+                effort = isStated ? lm.Groups[1].Value.ToLowerInvariant() : "high";
             }
 
-            var spd = Num(item, "medianOutputTokensPerSecond") ?? Nested(item, "timescaleData", "median_output_speed")
+            var spd = Num(item, "outputSpeed") ?? Num(item, "medianOutputTokensPerSecond") ?? Nested(item, "timescaleData", "median_output_speed")
                 ?? Nested(item, "performance", "median_output_tokens_per_second");
 
             if (!families.TryGetValue(family, out var bucket))
@@ -219,7 +223,19 @@ public sealed partial class ModelRanking
                 families[family] = bucket = [];
             }
 
-            bucket.TryAdd(effort, new MetricPair((int)Math.Round(idx.Value), spd is { } sp ? (int)Math.Round(sp) : null));
+            // A label naming no effort ("(persistent)") only defaults to high: a row that states it takes the place.
+            var pair = new MetricPair((int)Math.Round(idx.Value), spd is { } sp ? (int)Math.Round(sp) : null);
+            if (bucket.TryAdd(effort, pair))
+            {
+                if (!isStated)
+                {
+                    defaulted.Add((family, effort));
+                }
+            }
+            else if (isStated && defaulted.Remove((family, effort)))
+            {
+                bucket[effort] = pair;
+            }
         }
 
         return families;
@@ -335,6 +351,11 @@ public sealed partial class ModelRanking
 
     private static string Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+
+    // The page puts the slug in `release` (its effort is in the label); the API and older pages at the top.
+    private static string SlugOf(JsonElement e) =>
+        e.TryGetProperty("release", out var release) && release.ValueKind == JsonValueKind.Object
+            && Str(release, "slug") is { Length: > 0 } slug ? slug : Str(e, "slug");
 
     private static double? Num(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && MetricsTable.IsPositiveNumber(v, out var n) ? n : null;

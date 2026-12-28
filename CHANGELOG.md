@@ -3,6 +3,14 @@
 The C# line on `main`, tagged `dotnet-v<semver>`. The Python line lives on the `python` branch
 with its own `v*` tags; this file does not cover it.
 
+## [Unreleased]
+
+### Fixed
+- `ModelRanking.ParseLeaderboard` reads the public leaderboard page in its new shape (`release.slug`, `outputSpeed`);
+  it found no model in it, so `LeaderboardCache` without a key had no live figures.
+- `ModelRanking.ParseLeaderboard`: a row whose label names no effort (`(persistent)`) no longer keeps the `high` figures
+  from the row that states `high`.
+
 ## [dotnet-v0.12.1] — 2026-12-28
 
 ### Fixed
