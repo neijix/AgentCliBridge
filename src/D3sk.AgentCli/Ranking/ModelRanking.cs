@@ -218,27 +218,35 @@ public sealed partial class ModelRanking
             var spd = Num(item, "outputSpeed") ?? Num(item, "medianOutputTokensPerSecond") ?? Nested(item, "timescaleData", "median_output_speed")
                 ?? Nested(item, "performance", "median_output_tokens_per_second");
 
-            if (!families.TryGetValue(family, out var bucket))
-            {
-                families[family] = bucket = [];
-            }
-
-            // A label naming no effort ("(persistent)") only defaults to high: a row that states it takes the place.
             var pair = new MetricPair((int)Math.Round(idx.Value), spd is { } sp ? (int)Math.Round(sp) : null);
-            if (bucket.TryAdd(effort, pair))
-            {
-                if (!isStated)
-                {
-                    defaulted.Add((family, effort));
-                }
-            }
-            else if (isStated && defaulted.Remove((family, effort)))
-            {
-                bucket[effort] = pair;
-            }
+            MergeRow(families, defaulted, (family, effort), isStated, pair);
         }
 
         return families;
+    }
+
+    // The first row of a family and effort wins, but a label naming no effort ("(persistent)") only defaults
+    // to high: a row that states it takes the place.
+    private static void MergeRow(
+        MetricsTable families, HashSet<(string Family, string Effort)> defaulted,
+        (string Family, string Effort) row, bool isStated, MetricPair pair)
+    {
+        if (!families.TryGetValue(row.Family, out var bucket))
+        {
+            families[row.Family] = bucket = [];
+        }
+
+        if (bucket.TryAdd(row.Effort, pair))
+        {
+            if (!isStated)
+            {
+                defaulted.Add(row);
+            }
+        }
+        else if (isStated && defaulted.Remove(row))
+        {
+            bucket[row.Effort] = pair;
+        }
     }
 
     internal static string Normalize(string modelId)

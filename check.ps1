@@ -1,4 +1,4 @@
-# The gate before a commit: restore, build with warnings as errors, every test (dotnet test, then node --test tests/ui).
+# The gate before a commit: restore, build with warnings as errors, every test (dotnet test, then node --test tests/ui), then the code-health ratchet.
 # Twin of check.sh; Windows PowerShell 5.1. config.local/dotnet.env (KEY=VALUE lines) is loaded
 # when it exists. --full = the same gate.
 $ErrorActionPreference = 'Stop'
@@ -25,4 +25,10 @@ dotnet test D3sk.AgentCli.slnx -c Release
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) { Write-Error 'check: node is required for the UI tests'; exit 1 }
 node --test (Get-ChildItem tests/ui/*.test.cjs).FullName
-exit $LASTEXITCODE
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$ch = Join-Path $HOME '.agents\skills\code-health\scripts\code_health.py'
+if (Test-Path $ch) {
+  uv run -q $ch check
+  exit $LASTEXITCODE
+}
+Write-Host 'code-health: skill not installed, skipped'
