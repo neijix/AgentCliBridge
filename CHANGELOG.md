@@ -12,6 +12,14 @@ with its own `v*` tags; this file does not cover it.
   failed or empty fetch keeps the last good one. `Latest` never waits on the network, `RefreshAsync` reads again.
   The key is never stored or logged.
 
+### Fixed
+- `ModelCatalog` is safe to use from several threads: a host that listed its agents while a background `Refresh` ran
+  could fail with `Operations that change non-concurrent collections must have exclusive access`, or get a list with
+  models missing. A listing never waits for a CLI or the network, and a `Forget` during a fetch drops that fetch's
+  answer.
+- A blank `claudeGateway` means no gateway, as null does: with `""`, every `Refresh` forgot Claude Code's models and
+  read its config again.
+
 ## [dotnet-v0.11.0] — 2026-12-23
 
 ### Added

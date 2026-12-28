@@ -46,6 +46,7 @@ public sealed record MergedModels(
 /// curated aliases, or offers what its company gateway lists; given its config file, it also offers the
 /// newest model of each family that file names (<see cref="ClaudeConfigModels"/>), after the curated ones.
 /// Results are cached per CLI (an hour; a failure five minutes; a gateway not up yet one minute).
+/// Safe to use from several threads at once: a listing never waits for a fetch in progress.
 /// </summary>
 public sealed class ModelCatalog
 {
@@ -84,6 +85,11 @@ public sealed class ModelCatalog
     private readonly Dictionary<string, (List<string> Ids, double ExpiresAt)> _claudeConfig = [];
     private static readonly IReadOnlyDictionary<string, string> NoHeaders = new Dictionary<string, string>();
     private Dictionary<string, List<string>>? _known;
+
+    // _gate guards every field above that changes. A CLI, the network, Claude Code's config and the host's
+    // delegates are never waited for under it; a fetch publishes its answer unless its CLI was forgotten meanwhile.
+    private readonly Lock _gate = new();
+    private readonly Dictionary<string, int> _generations = [];
 
     /// <param name="knownPath">Where the first read of each catalog is kept (<c>models-known.json</c>).</param>
     /// <param name="run">Runs a CLI's listing; defaults to a real process.</param>
@@ -126,6 +132,15 @@ public sealed class ModelCatalog
     /// <summary>Reads that CLI's models again next time (it was just updated).</summary>
     public void Forget(string command)
     {
+        lock (_gate)
+        {
+            ForgetLocked(command);
+        }
+    }
+
+    private void ForgetLocked(string command)
+    {
+        _generations[command] = Generation(command) + 1;
         _listed.Remove(command);
         _prices.Remove(command);
         _labels.Remove(command);
@@ -133,6 +148,8 @@ public sealed class ModelCatalog
         _gateways.Remove(command);
         _claudeConfig.Remove(command);
     }
+
+    private int Generation(string command) => _generations.GetValueOrDefault(command);
 
     /// <summary>
     /// Asks every CLI that can list its models and whose cached answer expired (blocking).
@@ -147,12 +164,16 @@ public sealed class ModelCatalog
         IReadOnlyDictionary<string, string>? claudeGatewayHeaders = null,
         string? claudeConfig = null)
     {
+        if (string.IsNullOrWhiteSpace(claudeGateway))
+        {
+            claudeGateway = null; // a blank setting is no gateway, not another one on every call
+        }
         foreach (var agent in agents)
         {
             if (agent.Flavor == "claude" && agent.Command.Length > 0 && agent.BinaryFound)
             {
                 RefreshGateway(agent.Command, claudeGateway, claudeGatewayHeaders, force);
-                if (string.IsNullOrEmpty(claudeGateway) && claudeConfig is not null)
+                if (claudeGateway is null && claudeConfig is not null)
                 {
                     ReadClaudeConfig(agent, claudeConfig, force);
                 }
@@ -162,43 +183,61 @@ public sealed class ModelCatalog
             {
                 continue;
             }
+            RefreshListed(agent, args, force);
+        }
+    }
+
+    private void RefreshListed(CatalogAgent agent, string[] args, bool force)
+    {
+        var now = _clock();
+        int generation;
+        lock (_gate)
+        {
             Seed(agent.Command);
-            _listed.TryGetValue(agent.Command, out var cached);
-            if (cached.ExpiresAt > _clock() && !force && _listed.ContainsKey(agent.Command))
+            if (!force && _listed.TryGetValue(agent.Command, out var cached) && cached.ExpiresAt > now)
             {
-                continue;
+                return;
             }
-            var binary = agent.Path ?? agent.Command;
-            var prices = new Dictionary<string, double[]>(StringComparer.Ordinal);
-            List<string> listed;
-            try
+            generation = Generation(agent.Command);
+        }
+        var binary = agent.Path ?? agent.Command;
+        var prices = new Dictionary<string, double[]>(StringComparer.Ordinal);
+        List<string> listed;
+        try
+        {
+            switch (agent.Flavor)
             {
-                switch (agent.Flavor)
-                {
-                    case "opencode":
-                        (listed, prices) = ModelListParser.ReadOpenCodeCatalog(_run, binary);
-                        break;
-                    case "gemini":
-                        listed = ListGemini(binary, args);
-                        break;
-                    case "copilot":
-                        listed = ModelListParser.ParseCopilotModels(_run([binary, .. args]));
-                        break;
-                    default:
-                        listed = ModelListParser.ParseModels(_run([binary, .. args]));
-                        break;
-                }
-                if (listed.Count == 0)
-                {
-                    throw new InvalidOperationException("no model ids in the output");
-                }
+                case "opencode":
+                    (listed, prices) = ModelListParser.ReadOpenCodeCatalog(_run, binary);
+                    break;
+                case "gemini":
+                    listed = ListGemini(binary, args);
+                    break;
+                case "copilot":
+                    listed = ModelListParser.ParseCopilotModels(_run([binary, .. args]));
+                    break;
+                default:
+                    listed = ModelListParser.ParseModels(_run([binary, .. args]));
+                    break;
             }
-            catch (Exception ex) when (CatalogErrors.IsListFailure(ex))
+            if (listed.Count == 0)
             {
-                _listed[agent.Command] = (cached.Ids, _clock() + FailureTtl);
-                continue;
+                throw new InvalidOperationException("no model ids in the output");
             }
-            _listed[agent.Command] = (listed, _clock() + ListTtl);
+        }
+        catch (Exception ex) when (CatalogErrors.IsListFailure(ex))
+        {
+            KeepLast(agent.Command, generation, FailureTtl);
+            return;
+        }
+        var expiresAt = _clock() + ListTtl;
+        lock (_gate)
+        {
+            if (generation != Generation(agent.Command))
+            {
+                return;
+            }
+            _listed[agent.Command] = (listed, expiresAt);
             _prices[agent.Command] = prices;
             _lastReads.Save(agent.Command, listed, prices);
             var offered = ModelListParser.Offered(agent.Flavor, listed);
@@ -206,6 +245,19 @@ public sealed class ModelCatalog
             {
                 // OpenCode without an Open Router key offers nothing yet: its first real offer is the baseline.
                 RememberBaseline(agent.Command, offered);
+            }
+        }
+    }
+
+    /// <summary>A failed read: the list there is now stays, and the CLI is asked again after <paramref name="ttl"/>.</summary>
+    private void KeepLast(string command, int generation, double ttl)
+    {
+        var expiresAt = _clock() + ttl;
+        lock (_gate)
+        {
+            if (generation == Generation(command))
+            {
+                _listed[command] = (_listed.GetValueOrDefault(command).Ids, expiresAt);
             }
         }
     }
@@ -245,38 +297,57 @@ public sealed class ModelCatalog
     /// <summary>Claude Code's config, read again once the hour is over; an empty read keeps the last one.</summary>
     private void ReadClaudeConfig(CatalogAgent agent, string path, bool force)
     {
-        var has = _claudeConfig.TryGetValue(agent.Command, out var cached);
-        if (has && !force && cached.ExpiresAt > _clock())
+        var now = _clock();
+        int generation;
+        lock (_gate)
         {
-            return;
+            if (!force && _claudeConfig.TryGetValue(agent.Command, out var cached) && cached.ExpiresAt > now)
+            {
+                return;
+            }
+            generation = Generation(agent.Command);
         }
         var ids = ClaudeConfigModels.Read(path).ToList();
-        if (ids.Count == 0)
+        var curated = agent.Models.ToList();
+        var expiresAt = _clock() + (ids.Count == 0 ? FailureTtl : ListTtl);
+        lock (_gate)
         {
-            _claudeConfig[agent.Command] = (cached.Ids ?? [], _clock() + FailureTtl);
-            return;
+            if (generation != Generation(agent.Command))
+            {
+                return;
+            }
+            if (ids.Count == 0)
+            {
+                _claudeConfig[agent.Command] = (_claudeConfig.GetValueOrDefault(agent.Command).Ids ?? [], expiresAt);
+                return;
+            }
+            _claudeConfig[agent.Command] = (ids, expiresAt);
+            // The curated list is what was offered before: whatever the config adds to it is new.
+            RememberBaseline(agent.Command, curated, isCurated: true);
         }
-        _claudeConfig[agent.Command] = (ids, _clock() + ListTtl);
-        // The curated list is what was offered before: whatever the config adds to it is new.
-        RememberBaseline(agent.Command, agent.Models.ToList(), isCurated: true);
     }
 
     private void RefreshGateway(string command, string? baseUrl, IReadOnlyDictionary<string, string>? headers, bool force)
     {
-        if (_gateways.GetValueOrDefault(command) != baseUrl)
+        var now = _clock();
+        int generation;
+        lock (_gate)
         {
-            Forget(command); // another gateway, or none any more: the last one's list is not offered
+            if (_gateways.GetValueOrDefault(command) != baseUrl)
+            {
+                ForgetLocked(command); // another gateway, or none any more: the last one's list is not offered
+            }
+            if (baseUrl is null)
+            {
+                return;
+            }
+            if (!force && _listed.TryGetValue(command, out var cached) && cached.ExpiresAt > now)
+            {
+                return;
+            }
+            _gateways[command] = baseUrl;
+            generation = Generation(command);
         }
-        if (string.IsNullOrEmpty(baseUrl))
-        {
-            return;
-        }
-        var has = _listed.TryGetValue(command, out var cached);
-        if (has && !force && cached.ExpiresAt > _clock())
-        {
-            return;
-        }
-        _gateways[command] = baseUrl;
         GatewayModels found;
         try
         {
@@ -291,15 +362,23 @@ public sealed class ModelCatalog
         {
             // Not up yet (it may start after the host at login): ask again soon. It said no: later.
             var unreachable = ex is IOException or OperationCanceledException || (ex is HttpRequestException { StatusCode: null });
-            _listed[command] = (cached.Ids, _clock() + (unreachable ? GatewayRetry : FailureTtl));
+            KeepLast(command, generation, unreachable ? GatewayRetry : FailureTtl);
             return;
         }
         var toolless = new HashSet<string>(found.Toolless, StringComparer.Ordinal);
-        _listed[command] = ([.. found.Ids], _clock() + ListTtl);
-        _prices[command] = new Dictionary<string, double[]>(found.Prices, StringComparer.Ordinal);
-        _labels[command] = found.Labels;
-        _toolless[command] = toolless;
-        RememberBaseline(BaselineKey(command), found.Ids.Where(m => !toolless.Contains(m)).ToList(), isCurated: true);
+        var expiresAt = _clock() + ListTtl;
+        lock (_gate)
+        {
+            if (generation != Generation(command))
+            {
+                return;
+            }
+            _listed[command] = ([.. found.Ids], expiresAt);
+            _prices[command] = new Dictionary<string, double[]>(found.Prices, StringComparer.Ordinal);
+            _labels[command] = found.Labels;
+            _toolless[command] = toolless;
+            RememberBaseline(BaselineKey(command), found.Ids.Where(m => !toolless.Contains(m)).ToList(), isCurated: true);
+        }
     }
 
     /// <summary>Where <c>models-known.json</c> keeps a gateway's first read: per gateway, as two companies' lists share nothing.</summary>
@@ -377,6 +456,14 @@ public sealed class ModelCatalog
     public MergedModels Merge(CatalogAgent agent)
     {
         var curated = agent.Models.ToList();
+        lock (_gate)
+        {
+            return MergeLocked(agent, curated);
+        }
+    }
+
+    private MergedModels MergeLocked(CatalogAgent agent, List<string> curated)
+    {
         if (CanList(agent.Flavor) && agent.BinaryFound)
         {
             Seed(agent.Command);
@@ -396,6 +483,12 @@ public sealed class ModelCatalog
         {
             return MergeGateway(agent.Command, curated, listed);
         }
+        return MergeListed(agent, curated, listed);
+    }
+
+    /// <summary>The list a CLI gave: the curated models it still lists, then the new ones, then the ones to tick.</summary>
+    private MergedModels MergeListed(CatalogAgent agent, List<string> curated, List<string> listed)
+    {
         var prices = _prices.GetValueOrDefault(agent.Command) ?? [];
         var everything = new HashSet<string>(listed, StringComparer.Ordinal);
         var free = ModelListParser.Offered(agent.Flavor, listed);
