@@ -20,8 +20,6 @@ public sealed class LeaderboardCacheKeyTableTests : IDisposable
         File.WriteAllText(path, json);
         var cache = new LeaderboardCache(path, fetch: () => throw new HttpRequestException("down"), clock: () => 1_000_000);
 
-        var error = Record.Exception(() => Overlay.Json(cache.Table()));
-
-        Assert.Null(error);
+        Assert.Empty(cache.Table());
     }
 }

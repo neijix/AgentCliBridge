@@ -19,11 +19,12 @@ public static class ArtificialAnalysisApi
     public const int MaxPages = 10;
 
     /// <summary>A GET of page <paramref name="page"/> (from 1) authenticated with <paramref name="apiKey"/> in <c>x-api-key</c>.</summary>
+    /// <exception cref="ArgumentException">The key is blank or not printable ASCII; the text does not name it.</exception>
     public static HttpRequestMessage PageRequest(string apiKey, int page)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
         var key = (apiKey ?? "").Trim();
-        if (key.Length == 0 || key.Any(char.IsControl) || key.Any(char.IsWhiteSpace))
+        if (key.Length == 0 || key.Any(c => c is < '!' or > '~')) // printable ASCII, 0x21-0x7E
         {
             throw new ArgumentException("the Artificial Analysis API key is empty or malformed", nameof(apiKey));
         }

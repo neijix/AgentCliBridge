@@ -91,7 +91,7 @@ public sealed class LeaderboardCacheApiTests : IDisposable
     }
 
     [Fact]
-    public async Task A_changed_key_makes_the_next_latest_read_the_api_again_in_the_background()
+    public async Task Expire_makes_the_next_latest_read_the_api_again_in_the_background()
     {
         var token = TestContext.Current.CancellationToken;
         var cache = Cache();

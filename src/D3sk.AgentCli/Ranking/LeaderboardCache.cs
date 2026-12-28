@@ -22,7 +22,7 @@ public sealed class LeaderboardCache
     public const string Url = "https://artificialanalysis.ai/leaderboards/models";
     /// <summary>How long a fetched table is fresh.</summary>
     public const double TtlSeconds = 6 * 60 * 60;
-    /// <summary>The most bytes read of one reply.</summary>
+    /// <summary>The most bytes read of one reply; a reply that fills it is a failed fetch, never a truncated table.</summary>
     public const int MaxBytes = 4 * 1024 * 1024;
     /// <summary>The least time between two API reads with the same key.</summary>
     public const double ApiIntervalSeconds = 30 * 60;
@@ -67,7 +67,7 @@ public sealed class LeaderboardCache
         _path = path;
         _apiKey = apiKey;
         _fetch = fetch ?? Download;
-        _fetchApi = fetchApi ?? DownloadApiPage;
+        _fetchApi = fetchApi ?? ((key, page) => DownloadApiPage(key, page));
         _clock = clock ?? (() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0);
     }
 
@@ -362,9 +362,11 @@ public sealed class LeaderboardCache
         return Send(Http, request);
     }
 
-    private static string DownloadApiPage(string key, int page)
+    /// <summary>One API page through the real API client; <c>endpoint</c>, the tests' seam, replaces the API's address.</summary>
+    internal static string DownloadApiPage(string key, int page, Uri? endpoint = null)
     {
         using var request = ArtificialAnalysisApi.PageRequest(key, page);
+        request.RequestUri = endpoint ?? request.RequestUri;
         return Send(ApiHttp, request);
     }
 
@@ -399,7 +401,7 @@ public sealed class LeaderboardCache
 
     private sealed record Shown(MetricsTable Table, double Expires);
 
-    /// <summary>Stops a leaderboard page that never ends from filling memory.</summary>
+    /// <summary>Stops a reply that never ends from filling memory: reaching <paramref name="max"/> bytes throws, with nothing read past it.</summary>
     private sealed class LimitedStream(Stream inner, int max) : Stream
     {
         private int _left = max;
@@ -422,7 +424,7 @@ public sealed class LeaderboardCache
         {
             if (_left <= 0)
             {
-                return 0;
+                throw new HttpRequestException("the ratings reply is too large");
             }
 
             var n = inner.Read(buffer, offset, Math.Min(count, _left));

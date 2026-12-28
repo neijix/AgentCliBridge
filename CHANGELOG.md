@@ -3,6 +3,14 @@
 The C# line on `main`, tagged `dotnet-v<semver>`. The Python line lives on the `python` branch
 with its own `v*` tags; this file does not cover it.
 
+## [Unreleased]
+
+### Fixed
+- `LeaderboardCache`: a reply that reaches `MaxBytes` is a failed fetch and the last good table is kept; it was cut at
+  the cap and the truncated text could be cached as a good table.
+- `ArtificialAnalysisApi.PageRequest` refuses a key that is not printable ASCII with an `ArgumentException` that does
+  not name it; `LeaderboardCache` then reads the public page.
+
 ## [dotnet-v0.12.0] — 2026-12-28
 
 ### Added

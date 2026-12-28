@@ -8,17 +8,47 @@ namespace D3sk.AgentCli.Tests.Ranking;
 public sealed class LeaderboardCacheDownloadTests
 {
     [Fact]
-    public void A_reply_far_over_the_cap_is_never_read_past_it_and_is_disposed()
+    public void A_reply_far_over_the_cap_is_a_failure_never_read_past_it_and_is_disposed()
     {
         var body = new CountingStream(64 * 1024 * 1024);
         using var client = new HttpClient(new Handler(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(body) }));
         using var request = new HttpRequestMessage(HttpMethod.Get, "https://ratings.invalid/");
 
-        var text = LeaderboardCache.Send(client, request);
+        Assert.Throws<HttpRequestException>(() => LeaderboardCache.Send(client, request));
 
         Assert.True(body.Total <= LeaderboardCache.MaxBytes, $"read {body.Total} bytes");
-        Assert.Equal(LeaderboardCache.MaxBytes, text.Length);
         Assert.True(body.IsDisposed);
+    }
+
+    [Fact]
+    public void A_page_over_the_cap_keeps_the_last_good_table()
+    {
+        // A whole row first, so a truncated body would parse as a (wrong) table.
+        var oversize = """[{"slug":"bar","intelligenceIndex":20}]""" + new string(' ', LeaderboardCache.MaxBytes);
+        using var client = new HttpClient(new Handler(() => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(oversize) }));
+        var isOversize = false;
+        var dir = Directory.CreateTempSubdirectory("aa-big");
+        try
+        {
+            var cache = new LeaderboardCache(Path.Combine(dir.FullName, "m.json"), fetch: () =>
+            {
+                if (!isOversize)
+                {
+                    return """[{"slug":"foo-x-high","intelligenceIndex":50.4}]""";
+                }
+
+                using var request = new HttpRequestMessage(HttpMethod.Get, "https://ratings.invalid/");
+                return LeaderboardCache.Send(client, request);
+            });
+            cache.Table();
+            isOversize = true;
+
+            Assert.Equal("""{"foo-x":{"high":[50]}}""", Overlay.Json(cache.Table(force: true))!.ToJsonString());
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
     }
 
     [Fact]
