@@ -3,7 +3,7 @@
 The C# line on `main`, tagged `dotnet-v<semver>`. The Python line lives on the `python` branch
 with its own `v*` tags; this file does not cover it.
 
-## [Unreleased]
+## [dotnet-v0.12.0] — 2026-12-28
 
 ### Added
 - `LeaderboardCache` (public, `D3sk.AgentCli.Ranking`): fetches and caches the Artificial Analysis figures. With a
